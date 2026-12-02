@@ -1,8 +1,6 @@
 import type React from 'react'
 import { useGameActions, useGameValues } from '../../../pages/Game'
 import type { OwnedCountry } from '../../../utils/types'
-// import PlayerIcon from '../player_icon'
-import styles from './styles.module.css'
 
 
 export default function CountryCard ({country, continentColor, allowed, owned}: {country: OwnedCountry, continentColor: string, allowed: boolean, owned: boolean}) {

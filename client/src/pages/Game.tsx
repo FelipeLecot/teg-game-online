@@ -55,7 +55,7 @@ let localPlayerIndex = 0
 export default function Game({ playerName = 'Guest', gameKey = '' }: Props) {
   const [players, setPlayers] = React.useState<Player[]>(defaultPlayers)
 
-  const [turn, setTurn] = React.useState<number>(0)
+  const [turn] = React.useState<number>(0)
   const [targetCountry, setTargetCountry] = React.useState<string | undefined>(undefined)
   const [selectedCard, setSelectedCard] = React.useState<selectedCardType | undefined>(undefined)
   
