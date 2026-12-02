@@ -42,7 +42,14 @@ export type EffectCardKind =
   | 'extra-dice'
   | 'instant-conquer'
   | 'block-attack'
-  | 'conditional-conquer';
+  | 'conditional-conquer'
+  | 'salvage'
+  | 'sabotage'
+  | 'rally'
+  | 'fortify'
+  | 'sabotage-country'
+  | 'weaken-player'
+  | 'truce';
 
 export interface EffectCardDef {
   kind: EffectCardKind;
@@ -123,11 +130,32 @@ export interface AttackResult {
   toCountryId: string;
   attackCard: DiceCard;
   defenseCard?: DiceCard;
+  attackEffectiveCard?: DiceCard;
+  defenseEffectiveCard?: DiceCard;
+  attackModifierValue?: number;
+  defenseModifierValue?: number;
   defenseSource?: 'own' | 'random' | 'block';
   attackerWinsSlots: number;
   defenderWinsSlots: number;
   conquered: boolean;
   blocked: boolean;
+}
+
+export type ModifierScope = 'attack' | 'defense' | 'all';
+
+export type ModifierExpiry = 'turn' | 'round';
+
+export interface Modifier {
+  id: string;
+  sourcePlayerId: string;
+  targetType: 'player' | 'country';
+  targetId: string;
+  scope: ModifierScope;
+  value: number;
+  expires: ModifierExpiry;
+  /** Player whose turn it was when the modifier was created. */
+  turnPlayerId: string;
+  label: LocalizedText;
 }
 
 export interface GameLogEntry {
@@ -188,6 +216,8 @@ export interface ClientGameState {
   continents: ContinentDef[];
   /** countryId -> playerId */
   owners: Record<string, string>;
+  modifiers: Modifier[];
+  truceRound?: number;
   turnOrder: string[];
   currentPlayerId?: string;
   pregamePlayerIds?: string[];
@@ -256,6 +286,12 @@ export interface EffectResultEvent {
   diceCards?: DiceCard[];
   effectCards?: EffectCardInstance[];
   stolen?:
+    | { type: 'dice'; card: DiceCard }
+    | { type: 'effect'; card: EffectCardInstance };
+  discarded?:
+    | { type: 'dice'; card: DiceCard }
+    | { type: 'effect'; card: EffectCardInstance };
+  recovered?:
     | { type: 'dice'; card: DiceCard }
     | { type: 'effect'; card: EffectCardInstance };
 }
