@@ -934,24 +934,37 @@ export class GameEngine {
     const player = this.getPlayer(playerId);
     if (!player) throw new Error('You are not in this game.');
 
-    const seenDice = new Set<string>();
+    const uniqueDice = new Map<string, DiceCard>();
     for (const card of dice) {
       const key = card.join('');
-      if (seenDice.has(key)) continue;
-      if (!this.removeDiceCard(player, card)) throw new Error('You do not have one of those dice cards.');
-      seenDice.add(key);
+      if (uniqueDice.has(key)) continue;
+      if (!player.diceCards.some((owned) => sameDiceCard(owned, card))) {
+        throw new Error('You do not have one of those dice cards.');
+      }
+      uniqueDice.set(key, card);
+    }
+
+    const uniqueEffects = new Set(effects);
+    for (const cardId of uniqueEffects) {
+      if (!player.effectCards.some((card) => card.id === cardId)) {
+        throw new Error('You do not have one of those special cards.');
+      }
+    }
+
+    const remaining =
+      this.totalCards(player) - uniqueDice.size - uniqueEffects.size - this.config.handLimit;
+    if (remaining > 0) {
+      throw new Error(`You still need to discard ${remaining} card(s).`);
+    }
+
+    for (const card of uniqueDice.values()) {
+      this.removeDiceCard(player, card);
       this.usedDice.push([...card]);
     }
 
-    for (const cardId of new Set(effects)) {
+    for (const cardId of uniqueEffects) {
       const removed = this.removeEffectCard(player, cardId);
-      if (!removed) throw new Error('You do not have one of those special cards.');
-      this.usedEffects.push(removed);
-    }
-
-    const remaining = this.totalCards(player) - this.config.handLimit;
-    if (remaining > 0) {
-      throw new Error(`You still need to discard ${remaining} card(s).`);
+      if (removed) this.usedEffects.push(removed);
     }
 
     this.pendingDiscard.delete(playerId);

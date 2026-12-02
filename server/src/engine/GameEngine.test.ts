@@ -217,6 +217,10 @@ describe('turn order and rounds', () => {
     expect(engine.pendingDiscard.size).toBe(2);
     expect(first.diceCards.length).toBeGreaterThan(5);
 
+    const handBefore = first.diceCards.length;
+    expect(() => engine.discard(first.id, [], [])).toThrow(/still need/);
+    expect(first.diceCards.length).toBe(handBefore);
+
     const firstDiscard = first.diceCards.slice(0, first.diceCards.length - 5);
     engine.discard(first.id, firstDiscard, []);
     expect(first.diceCards).toHaveLength(5);
