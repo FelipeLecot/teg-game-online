@@ -50,7 +50,7 @@ const describeCondition = (
       if (isAll) {
         return lang === 'en'
           ? `all of ${continentName(continent, lang)}`
-          : `todo ${continentName(continent, lang)}`;
+          : `todo el continente de ${continentName(continent, lang)}`;
       }
       return lang === 'en'
         ? `${condition.count} countries in ${continentName(continent, lang)}`
@@ -58,8 +58,8 @@ const describeCondition = (
     }
     case 'any':
       return lang === 'en'
-        ? `${condition.count} countries anywhere`
-        : `${condition.count} países en cualquier lugar`;
+        ? `at least ${condition.count} countries in total`
+        : `al menos ${condition.count} países en total`;
     case 'cluster':
       return lang === 'en'
         ? `${condition.count} mutually bordering countries`
