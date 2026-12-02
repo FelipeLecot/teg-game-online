@@ -336,3 +336,162 @@ describe('victory and elimination', () => {
     expect(engine.winnerId).toBe(attacker.id);
   });
 });
+
+describe('expanded special cards', () => {
+  it('adds Rally to the attack values for the rest of the turn', () => {
+    const engine = startEngine(2, { handLimit: 30 });
+    const attacker = engine.getPlayer(engine.currentPlayerId!)!;
+    const defender = engine.players.find((player) => player.id !== attacker.id)!;
+    const { fromCountryId, toCountryId } = findBorder(engine, attacker.id);
+
+    attacker.effectCards = [{ id: 'rally', kind: 'rally' }];
+    engine.playEffect(attacker.id, 'rally');
+    attacker.diceCards = [[2, 2, 2]];
+    defender.diceCards = [[2, 2, 2]];
+
+    engine.attack(attacker.id, fromCountryId, toCountryId, [2, 2, 2]);
+    engine.defend(defender.id, { type: 'own', card: [2, 2, 2] });
+
+    expect(engine.lastAttack?.attackEffectiveCard).toEqual([3, 3, 3]);
+    expect(engine.lastAttack?.conquered).toBe(true);
+    engine.endTurn(attacker.id);
+    expect(engine.modifiers.filter((modifier) => modifier.label.en === 'Rally')).toHaveLength(0);
+  });
+
+  it('adds Fortify to a country defence', () => {
+    const engine = startEngine(2);
+    const attacker = engine.getPlayer(engine.currentPlayerId!)!;
+    const defender = engine.players.find((player) => player.id !== attacker.id)!;
+    const { fromCountryId, toCountryId } = findBorder(engine, attacker.id);
+
+    defender.effectCards = [{ id: 'fortify', kind: 'fortify' }];
+    engine.playEffect(defender.id, 'fortify', toCountryId);
+    attacker.diceCards = [[2, 2, 2]];
+    defender.diceCards = [[2, 2, 2]];
+
+    engine.attack(attacker.id, fromCountryId, toCountryId, [2, 2, 2]);
+    engine.defend(defender.id, { type: 'own', card: [2, 2, 2] });
+
+    expect(engine.lastAttack?.defenseEffectiveCard).toEqual([3, 3, 3]);
+    expect(engine.lastAttack?.conquered).toBe(false);
+    expect(defender.countries).toContain(toCountryId);
+  });
+
+  it('subtracts Sabotage Country from a country defence', () => {
+    const engine = startEngine(2);
+    const attacker = engine.getPlayer(engine.currentPlayerId!)!;
+    const defender = engine.players.find((player) => player.id !== attacker.id)!;
+    const { fromCountryId, toCountryId } = findBorder(engine, attacker.id);
+
+    attacker.effectCards = [{ id: 'sabotage-country', kind: 'sabotage-country' }];
+    engine.playEffect(attacker.id, 'sabotage-country', toCountryId);
+    attacker.diceCards = [[3, 3, 3]];
+    defender.diceCards = [[3, 3, 3]];
+
+    engine.attack(attacker.id, fromCountryId, toCountryId, [3, 3, 3]);
+    engine.defend(defender.id, { type: 'own', card: [3, 3, 3] });
+
+    expect(engine.lastAttack?.defenseEffectiveCard).toEqual([2, 2, 2]);
+    expect(engine.lastAttack?.conquered).toBe(true);
+    expect(
+      engine.modifiers.some(
+        (modifier) => modifier.targetType === 'country' && modifier.targetId === toCountryId,
+      ),
+    ).toBe(false);
+  });
+
+  it('applies Weaken Player to both sides of a battle', () => {
+    const engine = startEngine(2);
+    const attacker = engine.getPlayer(engine.currentPlayerId!)!;
+    const defender = engine.players.find((player) => player.id !== attacker.id)!;
+    const { fromCountryId, toCountryId } = findBorder(engine, attacker.id);
+
+    attacker.effectCards = [{ id: 'weaken', kind: 'weaken-player' }];
+    engine.playEffect(attacker.id, 'weaken', defender.id);
+    attacker.diceCards = [[3, 3, 3]];
+    defender.diceCards = [[3, 3, 3]];
+
+    engine.attack(attacker.id, fromCountryId, toCountryId, [3, 3, 3]);
+    engine.defend(defender.id, { type: 'own', card: [3, 3, 3] });
+
+    expect(engine.lastAttack?.defenseEffectiveCard).toEqual([2, 2, 2]);
+    expect(engine.lastAttack?.conquered).toBe(true);
+  });
+
+  it('forces a random discard with Sabotage', () => {
+    const engine = startEngine(2);
+    const player = engine.getPlayer(engine.currentPlayerId!)!;
+    const target = engine.players.find((item) => item.id !== player.id)!;
+    target.diceCards = [[6, 6, 6], [5, 5, 5]];
+    target.effectCards = [{ id: 'spy-target', kind: 'spy' }];
+    player.effectCards = [{ id: 'sabotage', kind: 'sabotage' }];
+    const before = target.diceCards.length + target.effectCards.length;
+
+    const result = engine.playEffect(player.id, 'sabotage', target.id);
+
+    expect(result.effectResult?.kind).toBe('sabotage');
+    expect(result.effectResult?.discarded).toBeDefined();
+    expect(target.diceCards.length + target.effectCards.length).toBe(before - 1);
+  });
+
+  it('recovers a random card from the discard pile with Salvage', () => {
+    const engine = startEngine(2);
+    const player = engine.getPlayer(engine.currentPlayerId!)!;
+    engine.usedDice.push([6, 6, 6]);
+    player.effectCards = [{ id: 'salvage', kind: 'salvage' }];
+    const before = player.diceCards.length;
+
+    const result = engine.playEffect(player.id, 'salvage');
+
+    expect(result.effectResult?.kind).toBe('salvage');
+    expect(result.effectResult?.recovered).toEqual({ type: 'dice', card: [6, 6, 6] });
+    expect(player.diceCards.length).toBe(before + 1);
+    expect(engine.usedDice).toHaveLength(0);
+  });
+
+  it('blocks attacks with a Truce and clears it at the end of the round', () => {
+    const engine = startEngine(2, { handLimit: 30 });
+    const current = engine.getPlayer(engine.currentPlayerId!)!;
+    const other = engine.players.find((player) => player.id !== current.id)!;
+    const { fromCountryId, toCountryId } = findBorder(engine, current.id);
+
+    current.effectCards = [{ id: 'truce', kind: 'truce' }];
+    engine.playEffect(current.id, 'truce');
+    current.diceCards = [[6, 6, 6]];
+
+    expect(engine.truceRound).toBe(1);
+    expect(() => engine.attack(current.id, fromCountryId, toCountryId, [6, 6, 6])).toThrow(
+      /truce/,
+    );
+
+    engine.endTurn(current.id);
+    engine.endTurn(other.id);
+    expect(engine.truceRound).toBeUndefined();
+    expect(engine.round).toBe(2);
+  });
+
+  it('rejects Rally outside the owner turn', () => {
+    const engine = startEngine(2);
+    const current = engine.getPlayer(engine.currentPlayerId!)!;
+    const other = engine.players.find((player) => player.id !== current.id)!;
+    other.effectCards = [{ id: 'rally-other', kind: 'rally' }];
+
+    expect(() => engine.playEffect(other.id, 'rally-other')).toThrow(/own turn/);
+  });
+
+  it('expires round modifiers when the round ends', () => {
+    const engine = startEngine(2, { handLimit: 30 });
+    const current = engine.getPlayer(engine.currentPlayerId!)!;
+    const other = engine.players.find((player) => player.id !== current.id)!;
+    const ownCountry = current.countries[0];
+
+    current.effectCards = [{ id: 'fortify', kind: 'fortify' }];
+    engine.playEffect(current.id, 'fortify', ownCountry);
+    expect(engine.modifiers.length).toBeGreaterThan(0);
+
+    engine.endTurn(current.id);
+    engine.endTurn(other.id);
+
+    expect(engine.modifiers).toHaveLength(0);
+  });
+});

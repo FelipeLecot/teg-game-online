@@ -21,6 +21,8 @@ import {
   type GamePhase,
   type LocalizedText,
   type MapDef,
+  type Modifier,
+  type ModifierScope,
   type Objective,
   type PendingAttack,
   type PlayerColor,
@@ -72,6 +74,8 @@ export class GameEngine {
 
   pendingAttack?: PendingAttack;
   lastAttack?: AttackResult;
+  modifiers: Modifier[] = [];
+  truceRound?: number;
   pendingDiscard = new Set<string>();
   pregameQueue: string[] = [];
   winnerId?: string;
@@ -84,6 +88,7 @@ export class GameEngine {
   private ownerByCountry = new Map<string, string>();
   private eliminatedBy = new Map<string, string>();
   private logCounter = 0;
+  private modifierCounter = 0;
 
   constructor(code: string, configInput?: Partial<GameConfig>, seed?: string) {
     this.code = code;
@@ -219,6 +224,8 @@ export class GameEngine {
     this.ownerByCountry.clear();
     this.eliminatedBy.clear();
     this.log = [];
+    this.clearAllModifiers();
+    this.modifierCounter = 0;
 
     for (const player of this.players) {
       player.countries = [];
@@ -373,6 +380,9 @@ export class GameEngine {
   }
 
   private assignOwner(countryId: string, playerId: string): void {
+    this.modifiers = this.modifiers.filter(
+      (modifier) => !(modifier.targetType === 'country' && modifier.targetId === countryId),
+    );
     const previousOwnerId = this.ownerByCountry.get(countryId);
     if (previousOwnerId) {
       const previousOwner = this.getPlayer(previousOwnerId);
@@ -403,6 +413,48 @@ export class GameEngine {
 
   private totalCards(player: GamePlayer): number {
     return player.diceCards.length + player.effectCards.length;
+  }
+
+  private addModifier(input: Omit<Modifier, 'id' | 'turnPlayerId'>): Modifier {
+    this.modifierCounter += 1;
+    const modifier: Modifier = {
+      ...input,
+      id: `mod-${this.modifierCounter}`,
+      turnPlayerId: this.currentPlayerId ?? input.sourcePlayerId,
+    };
+    this.modifiers.push(modifier);
+    return modifier;
+  }
+
+  private sumModifiers(
+    playerId: string,
+    countryId: string,
+    scope: Exclude<ModifierScope, 'all'>,
+  ): number {
+    return this.modifiers
+      .filter((modifier) => modifier.scope === scope || modifier.scope === 'all')
+      .filter(
+        (modifier) =>
+          (modifier.targetType === 'player' && modifier.targetId === playerId) ||
+          (modifier.targetType === 'country' && modifier.targetId === countryId),
+      )
+      .reduce((total, modifier) => total + modifier.value, 0);
+  }
+
+  private applyModifiers(card: DiceCard, value: number): DiceCard {
+    if (value === 0) return [...card];
+    return card.map((die) => Math.min(6, Math.max(1, die + value)));
+  }
+
+  private clearTurnModifiers(playerId: string): void {
+    this.modifiers = this.modifiers.filter(
+      (modifier) => !(modifier.expires === 'turn' && modifier.turnPlayerId === playerId),
+    );
+  }
+
+  private clearAllModifiers(): void {
+    this.modifiers = [];
+    this.truceRound = undefined;
   }
 
   private removeDiceCard(player: GamePlayer, card: DiceCard): boolean {
@@ -436,6 +488,9 @@ export class GameEngine {
   ): EngineAction {
     const attacker = this.assertTurn(attackerId);
     if (this.pendingAttack) throw new Error('There is already a battle in progress.');
+    if (this.truceRound === this.round) {
+      throw new Error('A truce is in effect until the end of the round.');
+    }
 
     const from = getCountry(this.map, fromCountryId);
     const to = getCountry(this.map, toCountryId);
@@ -538,23 +593,35 @@ export class GameEngine {
     }
 
     this.usedDice.push([...defenseCard]);
-    const comparison = compareDice(attack.attackCard, defenseCard);
+    const attackModifier = this.sumModifiers(
+      attacker.id,
+      attack.fromCountryId,
+      'attack',
+    );
+    const defenseModifier = this.sumModifiers(
+      defender.id,
+      attack.toCountryId,
+      'defense',
+    );
+    const attackEffective = this.applyModifiers(attack.attackCard, attackModifier);
+    const defenseEffective = this.applyModifiers(defenseCard, defenseModifier);
+    const comparison = compareDice(attackEffective, defenseEffective);
 
     if (comparison.attackerWins) {
       this.assignOwner(attack.toCountryId, attacker.id);
       attacker.conqueredThisRound += 1;
       this.addLog(
         'conquest',
-        `${attacker.name} conquered ${toName.en} from ${defender.name} (${attack.attackCard.join('-')} vs ${defenseCard.join('-')}).`,
-        `${attacker.name} conquistó ${toName.es} de ${defender.name} (${attack.attackCard.join('-')} vs ${defenseCard.join('-')}).`,
+        `${attacker.name} conquered ${toName.en} from ${defender.name} (${attackEffective.join('-')} vs ${defenseEffective.join('-')}).`,
+        `${attacker.name} conquistó ${toName.es} de ${defender.name} (${attackEffective.join('-')} vs ${defenseEffective.join('-')}).`,
         attacker.id,
       );
       this.handleElimination(defender.id, attacker.id);
     } else {
       this.addLog(
         'defense',
-        `${defender.name} held ${toName.en} (${attack.attackCard.join('-')} vs ${defenseCard.join('-')}).`,
-        `${defender.name} defendió ${toName.es} (${attack.attackCard.join('-')} vs ${defenseCard.join('-')}).`,
+        `${defender.name} held ${toName.en} (${attackEffective.join('-')} vs ${defenseEffective.join('-')}).`,
+        `${defender.name} defendió ${toName.es} (${attackEffective.join('-')} vs ${defenseEffective.join('-')}).`,
         defender.id,
       );
     }
@@ -566,6 +633,10 @@ export class GameEngine {
       toCountryId: attack.toCountryId,
       attackCard: attack.attackCard,
       defenseCard,
+      attackEffectiveCard: attackEffective,
+      defenseEffectiveCard: defenseEffective,
+      attackModifierValue: attackModifier,
+      defenseModifierValue: defenseModifier,
       defenseSource,
       attackerWinsSlots: comparison.attackerWinsSlots,
       defenderWinsSlots: comparison.defenderWinsSlots,
@@ -627,39 +698,84 @@ export class GameEngine {
     }
 
     const targetPlayer =
-      target && (card.kind === 'spy' || card.kind === 'steal')
+      target &&
+      (card.kind === 'spy' ||
+        card.kind === 'steal' ||
+        card.kind === 'sabotage' ||
+        card.kind === 'weaken-player')
         ? this.getPlayer(target)
         : undefined;
     const targetCountry =
-      target && (card.kind === 'instant-conquer' || card.kind === 'conditional-conquer')
+      target &&
+      (card.kind === 'instant-conquer' ||
+        card.kind === 'conditional-conquer' ||
+        card.kind === 'fortify' ||
+        card.kind === 'sabotage-country')
         ? getCountry(this.map, target)
         : undefined;
 
-    if (card.kind === 'spy' || card.kind === 'steal') {
+    if (
+      card.kind === 'spy' ||
+      card.kind === 'steal' ||
+      card.kind === 'sabotage' ||
+      card.kind === 'weaken-player'
+    ) {
       if (!targetPlayer) throw new Error('Choose a player.');
       if (targetPlayer.id === player.id) throw new Error('You cannot target yourself.');
       if (targetPlayer.eliminated) throw new Error('That player is out of the game.');
-      if (card.kind === 'steal' && this.totalCards(targetPlayer) === 0) {
-        throw new Error('That player has no cards to steal.');
+      if (
+        (card.kind === 'steal' || card.kind === 'sabotage') &&
+        this.totalCards(targetPlayer) === 0
+      ) {
+        throw new Error('That player has no cards to target.');
       }
     }
 
-    if (card.kind === 'instant-conquer' || card.kind === 'conditional-conquer') {
+    if (
+      card.kind === 'instant-conquer' ||
+      card.kind === 'conditional-conquer' ||
+      card.kind === 'fortify' ||
+      card.kind === 'sabotage-country'
+    ) {
       if (!targetCountry) throw new Error('Choose a country.');
-      if (this.ownerOf(targetCountry.id) === player.id) {
-        throw new Error('You already own that country.');
-      }
-      if (card.kind === 'instant-conquer') {
-        const neighboursOwned = targetCountry.neighbors.some(
-          (neighborId) => this.ownerOf(neighborId) === player.id,
-        );
-        if (!neighboursOwned) throw new Error('That country does not border one of yours.');
+      const ownerId = this.ownerOf(targetCountry.id);
+      if (card.kind === 'fortify') {
+        if (ownerId !== player.id) {
+          throw new Error('You can only fortify one of your own countries.');
+        }
+      } else if (card.kind === 'sabotage-country') {
+        if (ownerId === player.id) {
+          throw new Error('You cannot sabotage your own country.');
+        }
+        if (!ownerId) throw new Error('That country has no owner.');
       } else {
-        const continent = getContinent(this.map, targetCountry.continentId);
-        if (!continent || !this.controlsContinent(player.id, continent.id)) {
-          throw new Error('You must control the whole continent first.');
+        if (ownerId === player.id) {
+          throw new Error('You already own that country.');
+        }
+        if (card.kind === 'instant-conquer') {
+          const neighboursOwned = targetCountry.neighbors.some(
+            (neighborId) => this.ownerOf(neighborId) === player.id,
+          );
+          if (!neighboursOwned) throw new Error('That country does not border one of yours.');
+        } else {
+          const continent = getContinent(this.map, targetCountry.continentId);
+          if (!continent || !this.controlsContinent(player.id, continent.id)) {
+            throw new Error('You must control the whole continent first.');
+          }
         }
       }
+    }
+
+    if (
+      card.kind === 'salvage' &&
+      this.usedDice.length === 0 &&
+      this.usedEffects.length === 0
+    ) {
+      throw new Error('The discard pile is empty.');
+    }
+
+    if (card.kind === 'truce' && this.truceRound === this.round) {
+      throw new Error('A truce is already in effect this round.');
     }
 
     this.removeEffectCard(player, card.id);
@@ -718,6 +834,125 @@ export class GameEngine {
         );
         return {};
       }
+      case 'salvage': {
+        const recovered = this.recoverRandomCard(player, card.id);
+        this.addLog(
+          'effect',
+          `${player.name} salvaged a card from the discard pile.`,
+          `${player.name} rescató una carta del descarte.`,
+          player.id,
+        );
+        return {
+          effectFor: player.id,
+          effectResult: {
+            kind: 'salvage',
+            recovered,
+          },
+        };
+      }
+      case 'sabotage': {
+        if (!targetPlayer) break;
+        const discarded = this.discardRandomCard(targetPlayer);
+        this.addLog(
+          'effect',
+          `${player.name} sabotaged ${targetPlayer.name} and forced a discard.`,
+          `${player.name} saboteó a ${targetPlayer.name} y lo obligó a descartar.`,
+          player.id,
+        );
+        return {
+          effectFor: player.id,
+          effectResult: {
+            kind: 'sabotage',
+            targetPlayerId: targetPlayer.id,
+            discarded,
+          },
+        };
+      }
+      case 'rally': {
+        this.addModifier({
+          sourcePlayerId: player.id,
+          targetType: 'player',
+          targetId: player.id,
+          scope: 'attack',
+          value: 1,
+          expires: 'turn',
+          label: definition.name,
+        });
+        this.addLog(
+          'effect',
+          `${player.name} rallied: +1 attack until the end of the turn.`,
+          `${player.name} arengó: +1 ataque hasta el final del turno.`,
+          player.id,
+        );
+        return {};
+      }
+      case 'fortify': {
+        if (!targetCountry) break;
+        this.addModifier({
+          sourcePlayerId: player.id,
+          targetType: 'country',
+          targetId: targetCountry.id,
+          scope: 'defense',
+          value: 1,
+          expires: 'round',
+          label: definition.name,
+        });
+        this.addLog(
+          'effect',
+          `${player.name} fortified ${targetCountry.name.en}: +1 defence until the end of the round.`,
+          `${player.name} fortificó ${targetCountry.name.es}: +1 defensa hasta el final de la ronda.`,
+          player.id,
+        );
+        return {};
+      }
+      case 'sabotage-country': {
+        if (!targetCountry) break;
+        this.addModifier({
+          sourcePlayerId: player.id,
+          targetType: 'country',
+          targetId: targetCountry.id,
+          scope: 'defense',
+          value: -1,
+          expires: 'round',
+          label: definition.name,
+        });
+        this.addLog(
+          'effect',
+          `${player.name} sabotaged ${targetCountry.name.en}: -1 defence until the end of the round.`,
+          `${player.name} saboteó ${targetCountry.name.es}: -1 defensa hasta el final de la ronda.`,
+          player.id,
+        );
+        return {};
+      }
+      case 'weaken-player': {
+        if (!targetPlayer) break;
+        this.addModifier({
+          sourcePlayerId: player.id,
+          targetType: 'player',
+          targetId: targetPlayer.id,
+          scope: 'all',
+          value: -1,
+          expires: 'round',
+          label: definition.name,
+        });
+        this.addLog(
+          'effect',
+          `${player.name} weakened ${targetPlayer.name}: -1 to their battles until the end of the round.`,
+          `${player.name} debilitó a ${targetPlayer.name}: -1 a sus batallas hasta el final de la ronda.`,
+          player.id,
+        );
+        return {};
+      }
+      case 'truce': {
+        this.truceRound = this.round;
+        this.addLog(
+          'effect',
+          `${player.name} declared a truce: no attacks until the end of the round.`,
+          `${player.name} declaró una tregua: no hay ataques hasta el final de la ronda.`,
+          player.id,
+        );
+        return {};
+      }
       case 'instant-conquer':
       case 'conditional-conquer': {
         if (!targetCountry) break;
@@ -761,11 +996,62 @@ export class GameEngine {
     return { type: 'effect', card };
   }
 
+  private discardRandomCard(
+    target: GamePlayer,
+  ): { type: 'dice'; card: DiceCard } | { type: 'effect'; card: EffectCardInstance } {
+    const diceCount = target.diceCards.length;
+    const effectCount = target.effectCards.length;
+    const discardDice =
+      diceCount > 0 && (effectCount === 0 || this.rng() < diceCount / (diceCount + effectCount));
+
+    if (discardDice) {
+      const index = Math.floor(this.rng() * target.diceCards.length);
+      const [card] = target.diceCards.splice(index, 1);
+      this.usedDice.push([...card]);
+      return { type: 'dice', card };
+    }
+
+    const index = Math.floor(this.rng() * target.effectCards.length);
+    const [card] = target.effectCards.splice(index, 1);
+    this.usedEffects.push(card);
+    return { type: 'effect', card };
+  }
+
+  private recoverRandomCard(
+    player: GamePlayer,
+    playedCardId: string,
+  ): { type: 'dice'; card: DiceCard } | { type: 'effect'; card: EffectCardInstance } {
+    const effectCandidates = this.usedEffects.filter((card) => card.id !== playedCardId);
+    const diceCount = this.usedDice.length;
+    const effectCount = effectCandidates.length;
+    if (diceCount === 0 && effectCount === 0) {
+      throw new Error('The discard pile is empty.');
+    }
+
+    const recoverDice =
+      diceCount > 0 && (effectCount === 0 || this.rng() < diceCount / (diceCount + effectCount));
+
+    if (recoverDice) {
+      const index = Math.floor(this.rng() * this.usedDice.length);
+      const [card] = this.usedDice.splice(index, 1);
+      player.diceCards.push([...card]);
+      return { type: 'dice', card };
+    }
+
+    const index = Math.floor(this.rng() * effectCandidates.length);
+    const card = effectCandidates[index];
+    const usedIndex = this.usedEffects.findIndex((item) => item.id === card.id);
+    if (usedIndex !== -1) this.usedEffects.splice(usedIndex, 1);
+    player.effectCards.push(card);
+    return { type: 'effect', card };
+  }
+
   endTurn(playerId: string): void {
     if (this.phase !== 'turn' || this.currentPlayerId !== playerId) {
       throw new Error('It is not your turn.');
     }
     if (this.pendingAttack) throw new Error('Finish the current battle first.');
+    this.clearTurnModifiers(playerId);
 
     const currentIndex = this.turnOrder.indexOf(playerId);
     if (currentIndex === -1) throw new Error('You are not in the turn order.');
@@ -912,6 +1198,7 @@ export class GameEngine {
   private finishRound(): void {
     if (this.winnerId) return;
 
+    this.clearAllModifiers();
     for (const player of this.players) player.conqueredThisRound = 0;
 
     this.turnOrder = this.turnOrder.filter((id) => !this.getPlayer(id)?.eliminated);
@@ -1018,6 +1305,12 @@ export class GameEngine {
 
     player.eliminated = true;
     this.eliminatedBy.set(player.id, byPlayerId);
+    this.modifiers = this.modifiers.filter(
+      (modifier) =>
+        modifier.sourcePlayerId !== player.id &&
+        !(modifier.targetType === 'player' && modifier.targetId === player.id),
+    );
+    this.clearTurnModifiers(player.id);
     this.usedDice.push(...player.diceCards);
     this.usedEffects.push(...player.effectCards);
     player.diceCards = [];
@@ -1045,6 +1338,7 @@ export class GameEngine {
     if (this.phase === 'ended' || this.phase === 'lobby' || this.phase === 'pregame') return;
     if (!this.currentPlayerId) return;
     if (!this.getPlayer(this.currentPlayerId)?.eliminated) return;
+    this.clearTurnModifiers(this.currentPlayerId);
 
     const currentIndex = this.turnOrder.indexOf(this.currentPlayerId);
     const next = this.turnOrder
@@ -1201,6 +1495,8 @@ export class GameEngine {
       countries: this.map.countries,
       continents: this.map.continents,
       owners: Object.fromEntries(this.ownerByCountry),
+      modifiers: this.modifiers.map((modifier) => ({ ...modifier })),
+      truceRound: this.truceRound,
       turnOrder: [...this.turnOrder],
       currentPlayerId: this.currentPlayerId,
       pregamePlayerIds: this.phase === 'pregame' ? [...this.pregameQueue] : undefined,
