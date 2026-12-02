@@ -5,7 +5,9 @@ COPY package.json package-lock.json ./
 COPY shared/package.json shared/
 COPY server/package.json server/
 COPY client/package.json client/
-RUN npm ci
+# The lock file is generated on the developer platform; drop it so npm can
+# resolve the Linux-specific Rollup binary inside the container.
+RUN rm -f package-lock.json && npm install --no-audit --no-fund
 
 COPY shared shared
 COPY server server
