@@ -3,61 +3,199 @@ import http from 'http';
 import { Game } from './components/Game.ts';
 import { parseCookies } from './helpers/getCookies.ts'
 import { Server, Socket } from 'socket.io';
-import { GameType, CountryType } from './types.ts'
-import { getPlayerAndGameInfo } from './helpers/getPlayerAndGameInfo.ts';
-import { updatePlayersStatus } from './helpers/updatePlayersStatus.ts';
+import { GameType, CountryType, PlayerType } from './types.ts'
 
-const gamesArr: GameType[] = []
+const gamesMap = new Map<string, GameType>();
+const playerGameMap = new Map<string, string>(); // playerName -> gameId
+
 const app = express();
 const server = http.createServer(app);
 
 const io = new Server(server, {
 	cors: {
-		origin: '3000',
+		origin: 'http://localhost:3000',
 		methods: ['GET', 'POST']
 	}
 });
 
+const findPlayerGame = (playerName: string): { game: GameType, player: PlayerType } | null => {
+	const gameId = playerGameMap.get(playerName);
+	if (!gameId) return null;
+	
+	const game = gamesMap.get(gameId);
+	if (!game) return null;
+	
+	const player = game.players.find(p => p.name === playerName);
+	if (!player) return null;
+	
+	return { game, player };
+};
+
 io.on('connection', (socket: Socket) => {
 	console.log(`Cliente conectado: ${socket.id}`);
 
-	socket.on('create-game', () => {
+	socket.on('create-game', (gameId: string) => {
 		try {
 			const cookies = parseCookies(socket.handshake.headers.cookie);
-			const game = new Game(cookies.playerName);
-			gamesArr.push(game);
-			return true
+			const game = new Game(gameId, cookies.playerName);
+			gamesMap.set(gameId, game);
+			playerGameMap.set(cookies.playerName, gameId);
+			
+			game.players[0].socketId = socket.id;
+			
+			socket.emit('game-created', { 
+				gameId, 
+				owner: cookies.playerName,
+				players: game.players.map(p => p.getStatus())
+			});
 		} catch (error) {
 			console.error(error);
 			socket.emit('error', error.message);
 		}
-	})
+	});
 
-	socket.on('join-game', () => {
+	socket.on('join-game', (gameId: string) => {
 		try {
 			const cookies = parseCookies(socket.handshake.headers.cookie);
-			const game = gamesArr[cookies.gameId];
-			game.addNewPlayer(cookies.playerName, socket.id);
-			return true
+			const game = gamesMap.get(gameId);
+			
+			if (!game) {
+				throw new Error('Game not found');
+			}
+			
+			const newPlayer = game.addNewPlayer(cookies.playerName, socket.id);
+			playerGameMap.set(cookies.playerName, gameId);
+			
+			io.emit('player-joined', {
+				gameId,
+				player: newPlayer.getStatus(),
+				players: game.players.map(p => p.getStatus())
+			});
 		} catch (error) {
 			console.error(error);
 			socket.emit('error', error.message);
 		}
-	})
+	});
 
-	socket.on('play-effect-card', (cardName: string) => {
+	socket.on('start-game', () => {
 		try {
 			const cookies = parseCookies(socket.handshake.headers.cookie);
-			const { game, playerIndex, player } = getPlayerAndGameInfo(gamesArr, cookies);
-			const hasCard = player.hasEffectCard(cardName);
-			if (!hasCard) {
-				throw new Error(`Player ${player.name} do not has this card`);
+			const result = findPlayerGame(cookies.playerName);
+			
+			if (!result) {
+				throw new Error('Player not in any game');
 			}
-			if (!player.isPlayerTurn()) {
-				throw new Error(`Is not ${player.name} turn`);
+			
+			const { game, player } = result;
+			
+			if (game.owner !== player) {
+				throw new Error('Only the game owner can start the game');
 			}
-			io.emit('effect-card-played', game.playEffectCard(playerIndex, cardName));
-			return true;
+			
+			game.startGame();
+			
+			io.emit('game-started', {
+				currentPlayer: game.currentPlayer.name,
+				players: game.players.map(p => p.getStatus()),
+				countries: game.countries.map(c => ({
+					name: c.name,
+					continent: c.continent,
+					owner: c.owner?.name,
+					neighbors: c.neighbors
+				}))
+			});
+		} catch (error) {
+			console.error(error);
+			socket.emit('error', error.message);
+		}
+	});
+
+	socket.on('set-attack', (attackingCountryName: string, defensiveCountryName: string, diceCard: number[]) => {
+		try {
+			const cookies = parseCookies(socket.handshake.headers.cookie);
+			const result = findPlayerGame(cookies.playerName);
+			
+			if (!result) {
+				throw new Error('Player not in any game');
+			}
+			
+			const { game, player } = result;
+			
+			const attackingCountry = game.countries.find(c => c.name === attackingCountryName);
+			const defensiveCountry = game.countries.find(c => c.name === defensiveCountryName);
+			
+			if (!attackingCountry || !defensiveCountry) {
+				throw new Error('Invalid countries');
+			}
+			
+			const defender = defensiveCountry.owner;
+			if (!defender) {
+				throw new Error('Defensive country has no owner');
+			}
+			
+			game.setAttack(player, defender, attackingCountry, defensiveCountry, diceCard);
+			
+			io.emit('attack-set', {
+				attacker: player.name,
+				defender: defender.name,
+				attackingCountry: attackingCountryName,
+				defensiveCountry: defensiveCountryName
+			});
+			
+			// Notify defender to set defense
+			io.to(defender.socketId).emit('set-defense-request', {
+				attackingCountry: attackingCountryName,
+				defensiveCountry: defensiveCountryName,
+				attackCard: diceCard
+			});
+			
+		} catch (error) {
+			console.error(error);
+			socket.emit('error', error.message);
+		}
+	});
+
+	socket.on('set-defense', (useOwnCard: boolean, diceCard?: number[]) => {
+		try {
+			const cookies = parseCookies(socket.handshake.headers.cookie);
+			const result = findPlayerGame(cookies.playerName);
+			
+			if (!result) {
+				throw new Error('Player not in any game');
+			}
+			
+			const { game, player } = result;
+			
+			if (useOwnCard && diceCard) {
+				game.setDefense(player, diceCard);
+			} else {
+				// Use random card from deck
+				game.setDefense(player, null);
+			}
+			
+			const attackResult = game.attackConclude();
+			
+			io.emit('attack-concluded', {
+				attacker: attackResult.attacker.name,
+				defender: attackResult.defender.name,
+				attackCard: attackResult.attackCard,
+				defenseCard: attackResult.defenseCard,
+				result: attackResult.result,
+				countries: game.countries.map(c => ({
+					name: c.name,
+					owner: c.owner?.name
+				}))
+			});
+			
+			// Check win conditions
+			const winner = game.checkWinConditions();
+			if (winner) {
+				io.emit('game-ended', {
+					winner: winner.name,
+					objective: winner.objective?.description
+				});
+			}
+			
 		} catch (error) {
 			console.error(error);
 			socket.emit('error', error.message);
@@ -67,65 +205,62 @@ io.on('connection', (socket: Socket) => {
 	socket.on('end-turn', () => {
 		try {
 			const cookies = parseCookies(socket.handshake.headers.cookie);
-			const { game, playerIndex, player } = getPlayerAndGameInfo(gamesArr, cookies);
-			if (!player.isPlayerTurn()) throw new Error(`Is not ${player.name} turn`);
+			const result = findPlayerGame(cookies.playerName);
+			
+			if (!result) {
+				throw new Error('Player not in any game');
+			}
+			
+			const { game, player } = result;
+			
+			if (!game.isPlayerTurn(player)) {
+				throw new Error(`It's not ${player.name}'s turn`);
+			}
 
-			const turn = game.advanceTurn();
+			const nextPlayer = game.advanceTurn();
 
-			io.emit('turn-changed', turn);
-		} catch (error) {
-			console.error(error);
-			socket.emit('error', error.message);
-		}
-	});
-
-	socket.on('set-attack', (attackingCountry: string, defensiveCountry: string, diceCard: number[]) => {
-		try {
-			const cookies = parseCookies(socket.handshake.headers.cookie);
-			const { game, playerIndex, player } = getPlayerAndGameInfo(gamesArr, cookies);
-			if (!player.isPlayerTurn()) throw new Error(`Is not ${player.name} turn`);
-			let countryObj: CountryType | undefined;
-			const defensePlayerIndex = game.players.findIndex(player => {
-				countryObj = player.countries.find((country) => country.name == defensiveCountry);
-				return countryObj !== undefined;
+			io.emit('turn-advanced', {
+				currentPlayer: nextPlayer.name,
+				round: game.round,
+				players: game.players.map(p => p.getStatus())
 			});
-
-			const defensePlayer = game.players[defensePlayerIndex];
-			if (!countryObj?.isNeighbor(attackingCountry)) throw new Error(`Countries are not neighbor`);
-
-			game.setAttack(playerIndex, defensePlayerIndex, attackingCountry, defensiveCountry, diceCard);
-
-			io.emit('attack-setted', { attackPlayer: player.name, defensePlayer });
-			io.to(defensePlayer.socketId).emit('set-defense', defensiveCountry);
-			return true;
 		} catch (error) {
 			console.error(error);
 			socket.emit('error', error.message);
 		}
 	});
 
-	socket.on('defense-setted', (isHandCard: boolean, diceCard: number[] | undefined) => {
+	socket.on('play-effect-card', (cardName: string) => {
 		try {
 			const cookies = parseCookies(socket.handshake.headers.cookie);
-			const { game, playerIndex, player } = getPlayerAndGameInfo(gamesArr, cookies);
-			if (!isHandCard && diceCard) throw new Error("Can't draw a card when a deck card is played");
-			if (isHandCard && !diceCard) throw new Error("No card selected");
-			if (!isHandCard) diceCard = player.getDiceCard(1)[0];
-			if (!diceCard) throw new Error("Error drawing a dice card");
-
-			game.setDefense(playerIndex, diceCard);
-			game.attackConclude();
-			io.emit('attack-conclude', { defensiveCard: diceCard });
-			updatePlayersStatus(io, game)
-			return true;
+			const result = findPlayerGame(cookies.playerName);
+			
+			if (!result) {
+				throw new Error('Player not in any game');
+			}
+			
+			const { game, player } = result;
+			
+			game.playEffectCard(player, cardName);
+			
+			io.emit('effect-card-played', {
+				player: player.name,
+				cardName,
+				players: game.players.map(p => p.getStatus())
+			});
 		} catch (error) {
 			console.error(error);
 			socket.emit('error', error.message);
 		}
-	})
+	});
+
+	socket.on('disconnect', () => {
+		console.log(`Cliente desconectado: ${socket.id}`);
+		// TODO: Handle player disconnection
+	});
 });
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3001;
 server.listen(PORT, () => {
 	console.log(`Servidor corriendo en http://localhost:${PORT}`);
 });

@@ -28,9 +28,14 @@ export enum EnumEffectTargetCards {
 
 export type ActionType = {
   type: string;
-  playerIndex: number;
-  data?: any;
-  status?: 'pending' | 'success' | 'failed';
+  attacker: PlayerType;
+  defender: PlayerType;
+  attackingCountry: CountryType;
+  defensiveCountry: CountryType;
+  attackCard: number[];
+  defenseCard?: number[];
+  status: 'pending' | 'success' | 'failed';
+  result?: 'attacker_wins' | 'defender_wins';
 }
 
 export type BufferTypes = {
@@ -45,32 +50,41 @@ export type DebufferTypes = {
 
 export type PlayerStatus = {
   name: string;
-  dicecards: number | number[][];
-  effectcards: number | EffectCardType[];
-  countries: CountryType[];
+  dicecards: number;
+  effectcards: number;
+  countries: string[];
   buff: BufferTypes[];
   debuff: DebufferTypes[];
 }
 
 export interface GameType {
+  id: string;
   state: EnumGameStates;
-  owner: string;
-  turn: number;
+  owner: PlayerType;
+  currentPlayer: PlayerType;
   round: number;
   players: PlayerType[];
-  gameConfig: GameConfigType[],
+  gameConfig: GameConfigType[];
   countries: CountryType[];
   continents: ContinentType[];
+  centralDeck: number[][];
+  usedCards: number[][];
+  effectCardDeck: EffectCardType[];
+  objectives: ObjectiveType[];
   
-  actions: ActionType[];
-  getDiceCard: () => number[][];
-  setDefense: (playerIndex: number, diceCard: number[]) => number[]; // card
-  attackConclude: () => void;
-  getCountryOwner: (country: string) => string;
-  setAttack: (playerIndex: number, defensePlayerIndex: number, attackingCountry: string, defensiveCountry: string, diceCard: number[]) => void; // events
-  playEffectCard: (playerIndex: number, cardName: string) => void; // events
-  isPlayerTurn: (playerIndex: number) => boolean;
-  advanceTurn: () => number; // turn
+  currentAction?: ActionType;
+  specialCardQueue: SpecialCardQueueItem[];
+  
+  getDiceCard: (count?: number) => number[][];
+  setDefense: (player: PlayerType, diceCard: number[]) => void;
+  attackConclude: () => ActionType;
+  setAttack: (attacker: PlayerType, defender: PlayerType, attackingCountry: CountryType, defensiveCountry: CountryType, diceCard: number[]) => void;
+  playEffectCard: (player: PlayerType, cardName: string) => void;
+  isPlayerTurn: (player: PlayerType) => boolean;
+  advanceTurn: () => PlayerType;
+  checkWinConditions: () => PlayerType | null;
+  startGame: () => void;
+  addNewPlayer: (name: string, socketId: string) => PlayerType;
 }
 
 export interface GameConfigType {
@@ -96,13 +110,18 @@ export interface PlayerType {
   dicecards: number[][];
   effectcards: EffectCardType[];
   countries: CountryType[];
-  getDiceCard: () => number[];
-  getStatus: () => PlayerStatus[];
-  isPlayerTurn: () => boolean;
+  objective: ObjectiveType;
+  color: string;
+  
+  getStatus: () => PlayerStatus;
   hasEffectCard: (card: string) => boolean;
   hasDiceCard: (card: number[]) => boolean;
   addDiceCards: (cards: number[][]) => void;
-  color: string;
+  removeDiceCard: (card: number[]) => boolean;
+  addEffectCard: (card: EffectCardType) => void;
+  removeEffectCard: (cardName: string) => boolean;
+  getCountriesByContinent: (continent: string) => CountryType[];
+  controlsContinent: (continent: ContinentType) => boolean;
 }
 
 export interface EffectCardType {
@@ -116,7 +135,9 @@ export interface CountryType {
   name: string;
   neighbors: string[];
   continent: string;
+  owner?: PlayerType;
   isNeighbor: (country: string) => boolean;
+  changeOwner: (newOwner: PlayerType) => void;
 }
 
 export interface ContinentType {
@@ -124,4 +145,17 @@ export interface ContinentType {
   reward: number;
   name: string;
   color: string;
+}
+
+export interface SpecialCardQueueItem {
+  player: PlayerType;
+  cardName: string;
+  priority: number;
+  canInterrupt: boolean;
+}
+
+export interface DiceCardType {
+  values: number[];
+  id: string;
+  used: boolean;
 }

@@ -1,203 +1,463 @@
-import { CountryType, PlayerType, ActionType, EffectCardType, GameType, ContinentType, EnumGameStates, GameConfigType } from "../types.ts";
+import { CountryType, PlayerType, ActionType, EffectCardType, GameType, ContinentType, EnumGameStates, GameConfigType, ObjectiveType, EnumObjectiveType, SpecialCardQueueItem } from "../types.ts";
 import { Country } from "./Country.ts";
 import { Player } from "./Player.ts";
-const FAKE_COUNTRY_NAMES = [
-  "Atlantis",
-  "Elbonia",
-  "Gondor",
-  "Narnia",
-  "Wakanda",
-  "Hogwarts",
-  "Asgard",
-  "Mordor",
-  "Rivendell",
-  "Krypton",
-  "Metropolis",
-  "Gotham",
-  "Springfield",
-  "Bedrock",
-  "Neverland",
-  "Oz",
-  "Camelot",
-  "Shire",
-  "Hyrule",
-  "Dalaran",
-  "Pandaria",
-  "Azeroth",
-  "Tamriel",
-  "Rapture",
-  "Columbia",
-  "Midgard",
-  "Valhalla",
-  "Bikini Bottom",
-  "Wonderland",
-  "Discworld",
-  "Tatooine",
-  "Endor",
-  "Dagobah",
-  "Kashyyyk",
-  "Hoth",
-  "Mustafar",
-  "Arrakis",
-  "Gilead",
-  "Panem",
-  "Westeros",
-  "Essos",
-  "Zarnovia",
-  "Eldurak",
-  "Mytheria",
-  "Drakoria",
-  "Virelia",
-  "Kandoria",
-  "Thalvaria",
-  "Brelmoth",
-  "Nemorin",
-  "Ostoria",
-  "Quirania",
-  "Soltheris",
-  "Velmora",
-  "Jundaria",
-  "Aurenwald",
-  "Zelvarin",
-  "Corthana",
-  "Maldrak",
-  "Ylliria",
-  "Xarnthos",
-  "Peronia",
-  "Liberlandia",
-  "Wascadascar",
-];
-
-const FAKE_CONTINENT_NAMES = [
-  "Arkanor",
-  "Veltharia",
-  "Drokar",
-  "Zynthor",
-  "Lumora",
-  "Targanis",
-  "Mirelia",
-  "Ulvaron",
-  "Nythoria",
-  "Xalandra",
-];
-
-const CONTINENT_COLOR = [
-  "red",
-  "blue",
-  "green",
-  "yellow",
-  "purple",
-  "orange",
-  "pink",
-  "brown",
-  "cyan",
-  "gray",
-];
+import { EffectCardExecutor, EFFECT_CARDS } from "./EffectCards.ts";
 
 export class Game implements GameType {
+  id: string;
   countries: CountryType[] = [];
-  continents: ContinentType[] = []
+  continents: ContinentType[] = [];
   players: PlayerType[] = [];
-  turn = 0;
-  turnOffset = 0;
+  currentPlayer: PlayerType;
   round = 0;
-  state = "waiting" as EnumGameStates;
-  owner: string = "";
+  state = EnumGameStates.Waiting;
+  owner: PlayerType;
   gameConfig: GameConfigType[] = [];
-  actions: ActionType[] = []
-  availableDiceCards: number[][] = []
+  currentAction?: ActionType;
+  specialCardQueue: SpecialCardQueueItem[] = [];
   
-  constructor(owner: string) {
-    this.owner = owner;
-    this.players = [];
-    this.players.push(new Player(owner));
+  // Card management
+  centralDeck: number[][] = [];
+  usedCards: number[][] = [];
+  effectCardDeck: EffectCardType[] = [];
+  objectives: ObjectiveType[] = [];
+  
+  constructor(gameId: string, ownerName: string) {
+    this.id = gameId;
+    const ownerPlayer = new Player(ownerName);
+    this.owner = ownerPlayer;
+    this.currentPlayer = ownerPlayer;
+    this.players = [ownerPlayer];
+    this.generateDiceCards();
+    this.generateContinents();
+    this.initializeEffectCards();
   }
 
-  setAttack = (playerIndex: number, defensePlayerIndex: number, attackingCountry: string, defensiveCountry: string, diceCard: number[]) => {
-    if (!this.isPlayerTurn(playerIndex)) {
-      throw new Error("It's not the player's turn");
+  private initializeEffectCards() {
+    // Create multiple copies of each effect card
+    this.effectCardDeck = [];
+    EFFECT_CARDS.forEach(card => {
+      for (let i = 0; i < 3; i++) { // 3 copies of each card
+        this.effectCardDeck.push({...card});
+      }
+    });
+    // Shuffle the effect card deck
+    this.effectCardDeck = this.effectCardDeck.sort(() => Math.random() - 0.5);
+  }
+
+  // Generate only valid descending dice cards (56 total)
+  private generateDiceCards() {
+    this.centralDeck = [];
+    for (let first = 6; first >= 1; first--) {
+      for (let second = first; second >= 1; second--) {
+        for (let third = second; third >= 1; third--) {
+          this.centralDeck.push([first, second, third]);
+        }
+      }
     }
-    const attackingPlayer = this.players[playerIndex];
-    const defendingPlayer = this.players[defensePlayerIndex];
-    const attackingCountryObj = attackingPlayer.countries.find(c => c.name === attackingCountry);
-    const defensiveCountryObj = defendingPlayer.countries.find(c => c.name === defensiveCountry);
-    if (!attackingCountryObj || !defensiveCountryObj) {
-      throw new Error("Invalid countries for attack");
+    // Shuffle the deck
+    this.centralDeck = this.centralDeck.sort(() => Math.random() - 0.5);
+  }
+
+  private generateContinents() {
+    // Using the countries from client defaults but generating proper continents
+    this.continents = [
+      { name: "South America", countries: ["Argentina", "Brazil", "Chile", "Peru", "Colombia"], reward: 2, color: "green" },
+      { name: "North America", countries: ["Mexico", "United States", "Canada"], reward: 2, color: "yellow" },
+      { name: "Europe", countries: ["Greenland", "Iceland", "Norway", "Sweden", "Finland"], reward: 2, color: "blue" },
+      { name: "Asia", countries: ["Russia", "China", "Mongolia", "India", "Pakistan", "Afghanistan"], reward: 3, color: "red" },
+      { name: "Africa", countries: ["Egypt", "Libya", "Algeria", "Mali", "Senegal", "Sudan"], reward: 2, color: "orange" },
+      { name: "Oceania", countries: ["Australia", "New Zealand", "Indonesia", "Papua New Guinea"], reward: 2, color: "purple" }
+    ];
+
+    // Create country objects with proper neighbors
+    this.countries = [
+      // South America
+      new Country("Argentina", ["Chile", "Brazil"], "South America"),
+      new Country("Brazil", ["Argentina", "Colombia", "Peru"], "South America"),
+      new Country("Chile", ["Argentina", "Peru"], "South America"),
+      new Country("Peru", ["Chile", "Brazil", "Colombia"], "South America"),
+      new Country("Colombia", ["Brazil", "Peru", "Mexico"], "South America"),
+
+      // North America
+      new Country("Mexico", ["Colombia", "United States"], "North America"),
+      new Country("United States", ["Mexico", "Canada"], "North America"),
+      new Country("Canada", ["United States", "Greenland"], "North America"),
+
+      // Europe
+      new Country("Greenland", ["Canada", "Iceland"], "Europe"),
+      new Country("Iceland", ["Greenland", "Norway"], "Europe"),
+      new Country("Norway", ["Iceland", "Sweden", "Finland"], "Europe"),
+      new Country("Sweden", ["Norway", "Finland"], "Europe"),
+      new Country("Finland", ["Norway", "Sweden", "Russia"], "Europe"),
+
+      // Asia
+      new Country("Russia", ["Finland", "China", "Mongolia"], "Asia"),
+      new Country("China", ["Russia", "India", "Mongolia"], "Asia"),
+      new Country("Mongolia", ["Russia", "China"], "Asia"),
+      new Country("India", ["China", "Pakistan"], "Asia"),
+      new Country("Pakistan", ["India", "Afghanistan"], "Asia"),
+      new Country("Afghanistan", ["Pakistan"], "Asia"),
+
+      // Africa
+      new Country("Egypt", ["Libya", "Sudan"], "Africa"),
+      new Country("Libya", ["Egypt", "Sudan", "Algeria"], "Africa"),
+      new Country("Algeria", ["Libya", "Mali"], "Africa"),
+      new Country("Mali", ["Algeria", "Senegal"], "Africa"),
+      new Country("Senegal", ["Mali"], "Africa"),
+      new Country("Sudan", ["Libya", "Egypt"], "Africa"),
+
+      // Oceania
+      new Country("Australia", ["New Zealand", "Indonesia"], "Oceania"),
+      new Country("New Zealand", ["Australia"], "Oceania"),
+      new Country("Indonesia", ["Australia", "Papua New Guinea"], "Oceania"),
+      new Country("Papua New Guinea", ["Indonesia"], "Oceania")
+    ];
+  }
+
+  private generateObjectives() {
+    const playerCount = this.players.length;
+    this.objectives = [];
+
+    // Generate balanced objectives based on player count
+    const objectiveTemplates = [
+      // Continent control objectives
+      { type: EnumObjectiveType.Continent, target: "Asia", amount: 1 },
+      { type: EnumObjectiveType.Continent, target: "South America", amount: 1 },
+      { type: EnumObjectiveType.Continent, target: "North America", amount: 1 },
+      
+      // Multiple continent objectives
+      { type: EnumObjectiveType.Country, target: "any", amount: Math.floor(24 / playerCount) + 2 },
+      { type: EnumObjectiveType.Country, target: "Europe,Africa", amount: Math.floor(11 / playerCount) + 1 },
+      
+      // Player elimination (only if 3+ players)
+      ...(playerCount >= 3 ? [{ type: EnumObjectiveType.Player, target: "random", amount: 1 }] : [])
+    ];
+
+    // Create objectives ensuring no duplicates
+    for (let i = 0; i < playerCount && i < objectiveTemplates.length; i++) {
+      const template = objectiveTemplates[i];
+      this.objectives.push({
+        description: this.generateObjectiveDescription(template),
+        players: 1,
+        objetiveConditions: [{
+          type: template.type,
+          amount: template.amount,
+          target: template.target
+        }]
+      });
     }
-    if (!attackingCountryObj.isNeighbor(defensiveCountry)) {
+  }
+
+  private generateObjectiveDescription(template: any): string {
+    switch (template.type) {
+      case EnumObjectiveType.Continent:
+        return `Control the entire continent of ${template.target}`;
+      case EnumObjectiveType.Country:
+        if (template.target === "any") {
+          return `Control ${template.amount} countries`;
+        }
+        return `Control ${template.amount} countries in ${template.target.replace(',', ' or ')}`;
+      case EnumObjectiveType.Player:
+        return `Eliminate a specific player`;
+      default:
+        return "Unknown objective";
+    }
+  }
+
+  addNewPlayer = (name: string, socketId: string): PlayerType => {
+    if (this.players.length >= 6) {
+      throw new Error("Maximum number of players reached");
+    }
+    if (this.state !== EnumGameStates.Waiting) {
+      throw new Error("Game has already started");
+    }
+    
+    const newPlayer = new Player(name, socketId);
+    this.players.push(newPlayer);
+    return newPlayer;
+  };
+
+  startGame = () => {
+    if (this.players.length < 2) {
+      throw new Error("Need at least 2 players to start");
+    }
+    
+    this.state = EnumGameStates.Started;
+    this.generateObjectives();
+    this.assignObjectives();
+    this.distributeCountries();
+    this.assignInitialDiceCards();
+    
+    // Set first player randomly
+    this.currentPlayer = this.players[Math.floor(Math.random() * this.players.length)];
+  };
+
+  private assignObjectives() {
+    const shuffledObjectives = [...this.objectives].sort(() => Math.random() - 0.5);
+    this.players.forEach((player, index) => {
+      if (shuffledObjectives[index]) {
+        player.objective = shuffledObjectives[index];
+      }
+    });
+  }
+
+  private distributeCountries() {
+    const shuffledCountries = [...this.countries].sort(() => Math.random() - 0.5);
+    
+    this.players.forEach((player, playerIndex) => {
+      const startIndex = playerIndex * Math.floor(this.countries.length / this.players.length);
+      const endIndex = (playerIndex === this.players.length - 1) 
+        ? this.countries.length 
+        : (playerIndex + 1) * Math.floor(this.countries.length / this.players.length);
+      
+      for (let i = startIndex; i < endIndex; i++) {
+        if (shuffledCountries[i]) {
+          shuffledCountries[i].changeOwner(player);
+        }
+      }
+    });
+  }
+
+  private assignInitialDiceCards() {
+    const cardsPerPlayer = 5;
+    
+    this.players.forEach(player => {
+      const cards = this.getDiceCard(cardsPerPlayer);
+      player.addDiceCards(cards);
+    });
+  }
+
+  getDiceCard = (count = 1): number[][] => {
+    if (this.centralDeck.length < count) {
+      // Shuffle used cards back into deck
+      this.centralDeck = [...this.centralDeck, ...this.usedCards].sort(() => Math.random() - 0.5);
+      this.usedCards = [];
+      
+      if (this.centralDeck.length < count) {
+        throw new Error("Not enough dice cards available");
+      }
+    }
+    
+    const cards: number[][] = [];
+    for (let i = 0; i < count; i++) {
+      const card = this.centralDeck.pop();
+      if (card) {
+        cards.push(card);
+      }
+    }
+    return cards;
+  };
+
+  setAttack = (attacker: PlayerType, defender: PlayerType, attackingCountry: CountryType, defensiveCountry: CountryType, diceCard: number[]) => {
+    if (!this.isPlayerTurn(attacker)) {
+      throw new Error("It's not the attacker's turn");
+    }
+    
+    if (attackingCountry.owner !== attacker) {
+      throw new Error("Attacker doesn't own the attacking country");
+    }
+    
+    if (defensiveCountry.owner !== defender) {
+      throw new Error("Defender doesn't own the defensive country");
+    }
+    
+    if (!attackingCountry.isNeighbor(defensiveCountry.name)) {
       throw new Error("Countries are not neighbors");
     }
-    if (attackingPlayer.hasDiceCard(diceCard)) {
-      attackingPlayer.dicecards = attackingPlayer.dicecards.filter(card => card.join("") !== diceCard.join(""));
-    } else {
-      throw new Error("Player does not have the specified dice card");
+    
+    if (!attacker.removeDiceCard(diceCard)) {
+      throw new Error("Attacker doesn't have the specified dice card");
     }
-
-    this.actions.push({
+    
+    this.currentAction = {
       type: "attack",
-      playerIndex,
-      status: "pending",
-      data: {
-        defensePlayerIndex,
-        attackingCountry,
-        defensiveCountry,
-        attackDiceCard: diceCard,
-      },
-    } as ActionType)
+      attacker,
+      defender,
+      attackingCountry,
+      defensiveCountry,
+      attackCard: diceCard,
+      status: "pending"
+    };
+    
+    this.usedCards.push(diceCard);
   };
 
-  setDefense = (playerIndex: number, diceCard: number[]) => {
-    if (this.actions[this.actions.length - 1].data.defensePlayerIndex !== playerIndex) {
-      throw new Error("It's not the defending player's turn");
+  setDefense = (player: PlayerType, diceCard: number[]) => {
+    if (!this.currentAction || this.currentAction.status !== "pending") {
+      throw new Error("No pending attack");
     }
-    const defendingPlayer = this.players[playerIndex];
-    if (defendingPlayer.hasDiceCard(diceCard)) {
-      defendingPlayer.dicecards = defendingPlayer.dicecards.filter(card => card.join("") !== diceCard.join(""));
+    
+    if (this.currentAction.defender !== player) {
+      throw new Error("Not the defending player");
+    }
+    
+    // Player can either use their own card or draw from deck
+    if (diceCard) {
+      if (!player.removeDiceCard(diceCard)) {
+        throw new Error("Defender doesn't have the specified dice card");
+      }
     } else {
-      throw new Error("Player does not have the specified dice card");
+      // Draw random card from deck
+      const drawnCards = this.getDiceCard(1);
+      diceCard = drawnCards[0];
     }
-
-    this.actions[this.actions.length - 1].data.defenseDiceCard = diceCard;
+    
+    this.currentAction.defenseCard = diceCard;
+    this.usedCards.push(diceCard);
   };
 
-  attackConclude = () => {
-    if (this.actions.length === 0 || this.actions[this.actions.length - 1].status !== "pending") {
-      throw new Error("No pending attack to conclude");
+  attackConclude = (): ActionType => {
+    if (!this.currentAction || !this.currentAction.defenseCard) {
+      throw new Error("Attack not ready to conclude");
     }
-    const lastAction = this.actions[this.actions.length - 1];
-
-    const attackingPlayer = this.players[lastAction.playerIndex];
-    const defendingPlayer = this.players[lastAction.data.defensePlayerIndex];
-
-    if (!attackingPlayer || !defendingPlayer) {
-      throw new Error("Invalid players for attack conclusion");
-    }
-
-    let defendingScore = 0;
-    let attackingScore = 0;
+    
+    const { attackCard, defenseCard, attacker, defender, defensiveCountry } = this.currentAction;
+    
+    let attackerWins = 0;
+    let defenderWins = 0;
+    
+    // Compare each position (higher wins, defender wins ties)
     for (let i = 0; i < 3; i++) {
-      if (lastAction.data.attackDiceCard[i] < lastAction.data.defenseDiceCard[i]) {
-        attackingScore ++;
-      }
-      else {
-        defendingScore ++;
-      }
-    }
-
-    if (attackingScore > defendingScore) {
-       const lostCountryIndex = defendingPlayer.countries.findIndex(
-        (c) => c.name === lastAction.data.defensiveCountry
-      );
-
-      if (lostCountryIndex !== -1) {
-        const [lostCountry] = this.players[lastAction.playerIndex].countries.splice(lostCountryIndex, 1);
-
-        this.players[lastAction.data.defensePlayerIndex].countries.push(lostCountry);
+      if (attackCard[i] > defenseCard[i]) {
+        attackerWins++;
+      } else {
+        defenderWins++;
       }
     }
+    
+    if (attackerWins > defenderWins) {
+      // Attacker wins - takes the country
+      defensiveCountry.changeOwner(attacker);
+      this.currentAction.result = "attacker_wins";
+    } else {
+      // Defender wins - keeps the country
+      this.currentAction.result = "defender_wins";
+    }
+    
+    this.currentAction.status = "success";
+    const completedAction = this.currentAction;
+    this.currentAction = undefined;
+    
+    return completedAction;
+  };
 
-    this.actions[this.actions.length - 1].status = "success";
-    return lastAction;
+  isPlayerTurn = (player: PlayerType): boolean => {
+    return this.currentPlayer === player;
+  };
+
+  advanceTurn = (): PlayerType => {
+    const currentIndex = this.players.indexOf(this.currentPlayer);
+    const nextIndex = (currentIndex + 1) % this.players.length;
+    
+    // Check if round is complete
+    if (nextIndex === 0) {
+      this.endRound();
+    }
+    
+    this.currentPlayer = this.players[nextIndex];
+    return this.currentPlayer;
+  };
+
+  private endRound = () => {
+    this.round++;
+    
+    // Give dice cards based on countries owned
+    this.players.forEach(player => {
+      const countryCount = player.countries.length;
+      const newCardsCount = Math.floor(countryCount / 2) + 1;
+      const newCards = this.getDiceCard(newCardsCount);
+      const unusedCards = player.addDiceCards(newCards);
+      
+      // Put unused cards back in deck
+      if (unusedCards.length > 0) {
+        this.centralDeck = [...this.centralDeck, ...unusedCards].sort(() => Math.random() - 0.5);
+      }
+      
+      // Give effect card if they conquered at least one country this round
+      // TODO: Track conquests per round - for now give 1 card to everyone
+      if (this.effectCardDeck.length > 0) {
+        const effectCard = this.effectCardDeck.pop();
+        if (effectCard) {
+          player.addEffectCard(effectCard);
+        }
+      }
+      
+      // Give bonus effect cards for controlling continents
+      this.continents.forEach(continent => {
+        if (player.controlsContinent(continent)) {
+          if (this.effectCardDeck.length > 0) {
+            const bonusCard = this.effectCardDeck.pop();
+            if (bonusCard) {
+              player.addEffectCard(bonusCard);
+            }
+          }
+        }
+      });
+    });
+    
+    // New turn order: last player becomes first
+    const lastPlayerIndex = this.players.length - 1;
+    this.currentPlayer = this.players[lastPlayerIndex];
+  };
+
+  checkWinConditions = (): PlayerType | null => {
+    for (const player of this.players) {
+      if (this.playerMeetsObjective(player)) {
+        this.state = EnumGameStates.Ended;
+        return player;
+      }
+    }
+    return null;
+  };
+
+  private playerMeetsObjective(player: PlayerType): boolean {
+    if (!player.objective) return false;
+    
+    for (const condition of player.objective.objetiveConditions) {
+      switch (condition.type) {
+        case EnumObjectiveType.Country:
+          if (condition.target === "any") {
+            if (player.countries.length < condition.amount) return false;
+          } else {
+            const targetContinents = condition.target.split(',');
+            const countriesInTargets = player.countries.filter(country =>
+              targetContinents.includes(country.continent)
+            );
+            if (countriesInTargets.length < condition.amount) return false;
+          }
+          break;
+          
+        case EnumObjectiveType.Continent:
+          const continent = this.continents.find(c => c.name === condition.target);
+          if (!continent || !player.controlsContinent(continent)) return false;
+          break;
+          
+        case EnumObjectiveType.Player:
+          // TODO: Implement player elimination tracking
+          break;
+      }
+    }
+    return true;
+  }
+
+  playEffectCard = (player: PlayerType, cardName: string, target?: string) => {
+    if (!player.hasEffectCard(cardName)) {
+      throw new Error(`Player doesn't have effect card: ${cardName}`);
+    }
+    
+    const card = player.effectcards.find(c => c.name === cardName);
+    if (!card) return;
+    
+    // Execute the effect card
+    const result = EffectCardExecutor.executeCard(this, player, cardName, target);
+    
+    // Remove the card from player's hand
+    player.removeEffectCard(cardName);
+    
+    return result;
+  };
+}
   };
 
   addPlayer = (playerName: string, socketId: string) => {
