@@ -83,6 +83,8 @@ export default function Game() {
     setOrigin(undefined);
     setTarget(undefined);
     setCard(undefined);
+    setEffectTarget(null);
+    setPlayerTarget(null);
   }, [state?.currentPlayerId, state?.phase]);
 
   React.useEffect(() => {

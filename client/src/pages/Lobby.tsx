@@ -19,7 +19,8 @@ export default function Lobby() {
   if (!state) return null;
   const you = state.you;
   const isHost = you?.isHost ?? false;
-  const canStart = isHost && state.players.length >= 2 && connected;
+  const connectedPlayers = state.players.filter((player) => player.connected).length;
+  const canStart = isHost && connectedPlayers >= 2 && connected;
 
   const copyCode = async () => {
     try {
@@ -113,7 +114,7 @@ export default function Lobby() {
                 </li>
               ))}
             </ul>
-            {state.players.length < 2 && <p className="form-hint">{t('waitingForPlayers')}</p>}
+            {connectedPlayers < 2 && <p className="form-hint">{t('waitingForPlayers')}</p>}
           </section>
 
           <section className="panel">
@@ -189,10 +190,10 @@ export default function Lobby() {
                     disabled={!isHost}
                     placeholder="my-seed"
                     onChange={(event) => setSeed(event.target.value)}
-                    onBlur={() => update('randomSeed', seed.trim() || undefined)}
+                    onBlur={() => update('randomSeed', seed.trim())}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
-                        update('randomSeed', seed.trim() || undefined);
+                        update('randomSeed', seed.trim());
                       }
                     }}
                   />
@@ -229,7 +230,7 @@ export default function Lobby() {
 
         <div className="lobby-actions">
           {!isHost && <p className="form-hint">{t('hostOnly')}</p>}
-          {isHost && state.players.length < 2 && (
+          {isHost && connectedPlayers < 2 && (
             <p className="form-hint">{t('needPlayers')}</p>
           )}
           <button
