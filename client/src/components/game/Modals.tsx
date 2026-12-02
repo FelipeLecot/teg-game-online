@@ -15,10 +15,12 @@ export function DefenseModal({
   state,
   busy,
   onDefend,
+  onDefer,
 }: {
   state: ClientGameState;
   busy: boolean;
   onDefend: (choice: { type: 'random' } | { type: 'own'; card: DiceCardType } | { type: 'block'; cardId: string }) => void;
+  onDefer: () => void;
 }) {
   const { t, lang } = useI18n();
   const [selected, setSelected] = React.useState<DiceCardType | undefined>();
@@ -31,7 +33,16 @@ export function DefenseModal({
   const blockCards = you.effectCards.filter((card) => card.kind === 'block-attack');
 
   return (
-    <Modal title={t('defenseTitle')} dismissable={false} wide>
+    <Modal
+      title={t('defenseTitle')}
+      onClose={onDefer}
+      wide
+      footer={
+        <button type="button" className="ghost-button" onClick={onDefer}>
+          {t('playSpecialFirst')}
+        </button>
+      }
+    >
       <div className="battle-header">
         <div>
           <small>{t('attacker')}</small>

@@ -166,6 +166,8 @@ const DICTIONARY: Dictionary = {
   anyTime: { en: 'Any time', es: 'Cualquier momento' },
   ownTurn: { en: 'Your turn', es: 'Tu turno' },
   battleCard: { en: 'In battle', es: 'En batalla' },
+  defend: { en: 'Defend', es: 'Defender' },
+  playSpecialFirst: { en: 'Play a special card first', es: 'Jugar una carta especial primero' },
   phaseTurn: { en: 'Turn', es: 'Turno' },
   phaseDefense: { en: 'Defence', es: 'Defensa' },
   phaseDiscard: { en: 'Discard', es: 'Descarte' },

@@ -71,6 +71,7 @@ export default function Game() {
   const [card, setCard] = React.useState<DiceCardType | undefined>();
   const [effectTarget, setEffectTarget] = React.useState<EffectCardInstance | null>(null);
   const [playerTarget, setPlayerTarget] = React.useState<EffectCardInstance | null>(null);
+  const [defenseOpen, setDefenseOpen] = React.useState(true);
 
   React.useEffect(() => {
     if (!localError) return;
@@ -89,6 +90,11 @@ export default function Game() {
     const stillHave = state?.you?.effectCards.some((item) => item.id === effectTarget.id);
     if (!stillHave) setEffectTarget(null);
   }, [state?.you?.effectCards, effectTarget]);
+
+  const defenseKey = `${state?.pendingAttack?.attackerId ?? ''}-${state?.pendingAttack?.toCountryId ?? ''}`;
+  React.useEffect(() => {
+    if (state?.phase === 'defense') setDefenseOpen(true);
+  }, [state?.phase, defenseKey]);
 
   if (!state) return null;
   const you = state.you;
@@ -276,6 +282,15 @@ export default function Game() {
             </div>
           )}
 
+          {isDefender && !defenseOpen && (
+            <div className="target-banner defense-banner">
+              <span>{t('defenseTitle')}</span>
+              <button className="primary-button small-button" onClick={() => setDefenseOpen(true)}>
+                {t('defend')}
+              </button>
+            </div>
+          )}
+
           {state.phase === 'discard' && !mustDiscard && (
             <div className="target-banner">
               <span>
@@ -343,7 +358,14 @@ export default function Game() {
         </aside>
       </div>
 
-      {isDefender && <DefenseModal state={state} busy={pending} onDefend={(choice) => void handleDefend(choice)} />}
+      {isDefender && defenseOpen && (
+        <DefenseModal
+          state={state}
+          busy={pending}
+          onDefend={(choice) => void handleDefend(choice)}
+          onDefer={() => setDefenseOpen(false)}
+        />
+      )}
       {mustDiscard && (
         <DiscardModal state={state} busy={pending} onDiscard={(dice, effects) => void handleDiscard(dice, effects)} />
       )}
