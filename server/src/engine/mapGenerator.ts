@@ -99,12 +99,18 @@ const buildContinentalGraph = (groups: string[][], rng: Rng): Map<string, Set<st
   // A ring of intercontinental bridges keeps the whole map connected and gives
   // every continent at least two ways out.
   const continentRing = shuffle(groups, rng);
+  const connect = (from: string[], to: string[]): void => {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if (addEdge(adjacency, pickOne(from, rng), pickOne(to, rng))) return;
+    }
+  };
+
   for (let index = 0; index < continentRing.length; index += 1) {
     const current = continentRing[index];
     const next = continentRing[(index + 1) % continentRing.length];
-    addEdge(adjacency, pickOne(current, rng), pickOne(next, rng));
+    connect(current, next);
     if (index % 2 === 0) {
-      addEdge(adjacency, pickOne(current, rng), pickOne(next, rng));
+      connect(current, next);
     }
   }
 
