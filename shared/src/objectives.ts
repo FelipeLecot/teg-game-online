@@ -103,11 +103,12 @@ export const describeObjective = (
   };
 };
 
-const officialOccupationCandidates = (map: MapDef): Candidate[] => {
+const officialOccupationCandidates = (map: MapDef, playerCount: number): Candidate[] => {
   const size = (continentId: string): number =>
     map.continents.find((continent) => continent.id === continentId)?.countries.length ?? 0;
 
   const full = (continentId: string): number => size(continentId);
+  const targetTotal = Math.floor(map.countries.length / Math.max(1, playerCount)) + 3;
 
   const templates: ObjectiveCondition[][] = [
     [
@@ -160,16 +161,26 @@ const officialOccupationCandidates = (map: MapDef): Candidate[] => {
   ];
 
   return templates
-    .map((conditions, index) => ({
-      id: `occupy-${index + 1}`,
-      kind: 'occupy' as const,
-      conditions: conditions.filter(
-        (condition) =>
-          condition.type !== 'countries' ||
-          (map.continents.find((continent) => continent.id === condition.continentId)?.countries
-            .length ?? 0) > 0,
-      ),
-    }))
+    .map((conditions, index) => {
+      const specified = conditions.reduce(
+        (total, condition) => total + (condition.type === 'countries' ? condition.count : 0),
+        0,
+      );
+      const withTotal: ObjectiveCondition[] =
+        specified < targetTotal
+          ? [...conditions, { type: 'any', count: targetTotal }]
+          : conditions;
+      return {
+        id: `occupy-${index + 1}`,
+        kind: 'occupy' as const,
+        conditions: withTotal.filter(
+          (condition) =>
+            condition.type !== 'countries' ||
+            (map.continents.find((continent) => continent.id === condition.continentId)?.countries
+              .length ?? 0) > 0,
+        ),
+      };
+    })
     .filter((candidate) => candidate.conditions.length > 0);
 };
 
@@ -263,7 +274,7 @@ export function buildObjectives(
   const needed = players.length;
   const occupation =
     map.mode === 'standard'
-      ? officialOccupationCandidates(map)
+      ? officialOccupationCandidates(map, players.length)
       : randomOccupationCandidates(map, players.length, needed + 3, rng);
   const destruction = destructionCandidates(players, config, rng);
 

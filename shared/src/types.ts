@@ -188,6 +188,7 @@ export interface ClientGameState {
   continents: ContinentDef[];
   turnOrder: string[];
   currentPlayerId?: string;
+  pregamePlayerIds?: string[];
   pendingAttack?: PendingAttack;
   pendingDiscard?: {
     playerIds: string[];
@@ -244,6 +245,17 @@ export interface PlayEffectPayload {
 export interface DiscardPayload {
   dice: DiceCard[];
   effects: string[];
+}
+
+export interface EffectResultEvent {
+  kind: EffectCardKind;
+  targetPlayerId?: string;
+  targetCountryId?: string;
+  diceCards?: DiceCard[];
+  effectCards?: EffectCardInstance[];
+  stolen?:
+    | { type: 'dice'; card: DiceCard }
+    | { type: 'effect'; card: EffectCardInstance };
 }
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string };
