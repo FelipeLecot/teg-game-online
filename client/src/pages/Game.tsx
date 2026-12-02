@@ -118,6 +118,7 @@ export default function Game() {
     pending ||
     (!effectTarget && (!isMyTurn || state.phase !== 'turn'));
   const currentPlayer = playerById(state, state.currentPlayerId);
+  const truceActive = state.truceRound === state.round;
 
   const run = async (action: () => Promise<boolean>) => {
     setPending(true);
@@ -274,6 +275,8 @@ export default function Game() {
             </div>
           )}
 
+          {truceActive && <div className="target-banner truce-banner">🕊️ {t('truceBanner')}</div>}
+
           {state.phase === 'defense' && !isDefender && (
             <div className="target-banner">
               <span>
@@ -333,6 +336,7 @@ export default function Game() {
             target={target}
             card={card}
             busy={pending}
+            truce={truceActive}
             onAttack={() => void handleAttack()}
             onClear={() => {
               setOrigin(undefined);

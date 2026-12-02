@@ -251,7 +251,9 @@ export function PlayerTargetModal({
   const youId = state.you?.id;
   const players = state.players.filter((player) => {
     if (player.id === youId || player.eliminated) return false;
-    if (kind === 'steal') return player.diceCount + player.effectCount > 0;
+    if (kind === 'steal' || kind === 'sabotage') {
+      return player.diceCount + player.effectCount > 0;
+    }
     return true;
   });
 
@@ -342,6 +344,45 @@ export function EffectResultModal({
       <Modal title={t('stealTitle')} onClose={onClose}>
         <p className="hint">{t('stole', { card: label, name: target?.name ?? '—' })}</p>
         {stolen?.type === 'dice' && <DiceCard values={stolen.card} compact />}
+        <button className="primary-button" onClick={onClose}>
+          {t('close')}
+        </button>
+      </Modal>
+    );
+  }
+
+  if (event.kind === 'sabotage') {
+    const target = playerById(state, event.targetPlayerId);
+    const discarded = event.discarded;
+    const label =
+      discarded?.type === 'dice'
+        ? discarded.card.join('')
+        : discarded?.type === 'effect'
+          ? EFFECT_CARDS[discarded.card.kind].name[lang]
+          : '—';
+    return (
+      <Modal title={t('sabotageTitle')} onClose={onClose}>
+        <p className="hint">{t('sabotaged', { name: target?.name ?? '—', card: label })}</p>
+        {discarded?.type === 'dice' && <DiceCard values={discarded.card} compact />}
+        <button className="primary-button" onClick={onClose}>
+          {t('close')}
+        </button>
+      </Modal>
+    );
+  }
+
+  if (event.kind === 'salvage') {
+    const recovered = event.recovered;
+    const label =
+      recovered?.type === 'dice'
+        ? recovered.card.join('')
+        : recovered?.type === 'effect'
+          ? EFFECT_CARDS[recovered.card.kind].name[lang]
+          : '—';
+    return (
+      <Modal title={t('salvageTitle')} onClose={onClose}>
+        <p className="hint">{t('salvagedCard', { card: label })}</p>
+        {recovered?.type === 'dice' && <DiceCard values={recovered.card} compact />}
         <button className="primary-button" onClick={onClose}>
           {t('close')}
         </button>

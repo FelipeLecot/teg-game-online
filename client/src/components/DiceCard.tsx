@@ -38,7 +38,7 @@ const DiceCard = ({
         } as React.CSSProperties
       }
       onClick={onClick}
-      disabled={disabled || !onClick}
+      disabled={disabled}
       aria-pressed={selected}
       aria-label={`Dice card ${values.join('-')}`}
     >

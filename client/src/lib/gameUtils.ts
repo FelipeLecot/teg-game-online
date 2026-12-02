@@ -2,6 +2,7 @@ import type {
   ClientGameState,
   CountryDef,
   EffectCardKind,
+  Modifier,
   Objective,
   ObjectiveCondition,
   PlayerColor,
@@ -120,7 +121,39 @@ export const validEffectCountries = (
       )
       .map((country) => country.id);
   }
+  if (kind === 'fortify') {
+    return state.countries
+      .filter((country) => state.owners[country.id] === playerId)
+      .map((country) => country.id);
+  }
+  if (kind === 'sabotage-country') {
+    return state.countries
+      .filter((country) => state.owners[country.id] !== playerId)
+      .map((country) => country.id);
+  }
   return [];
+};
+
+export const modifiersForPlayer = (
+  state: ClientGameState,
+  playerId: string,
+): Modifier[] =>
+  state.modifiers.filter(
+    (modifier) => modifier.targetType === 'player' && modifier.targetId === playerId,
+  );
+
+export const modifiersForCountry = (
+  state: ClientGameState,
+  countryId: string,
+): Modifier[] =>
+  state.modifiers.filter(
+    (modifier) => modifier.targetType === 'country' && modifier.targetId === countryId,
+  );
+
+export const modifierScopeIcon = (scope: Modifier['scope']): string => {
+  if (scope === 'attack') return '⚔';
+  if (scope === 'defense') return '🛡';
+  return '⚔🛡';
 };
 
 export interface ObjectiveProgressItem {

@@ -91,6 +91,7 @@ export function AttackPanel({
   target,
   card,
   busy,
+  truce,
   onAttack,
   onClear,
 }: {
@@ -99,6 +100,7 @@ export function AttackPanel({
   target?: string;
   card?: DiceCardType;
   busy: boolean;
+  truce?: boolean;
   onAttack: () => void;
   onClear: () => void;
 }) {
@@ -120,7 +122,7 @@ export function AttackPanel({
       <div className="attack-actions">
         <button
           className="primary-button"
-          disabled={!isMyTurn || !origin || !target || !card || busy}
+          disabled={!isMyTurn || truce || !origin || !target || !card || busy}
           onClick={onAttack}
         >
           {t('attack')}
@@ -169,10 +171,32 @@ export function LastBattle({ state }: { state: ClientGameState }) {
         </div>
       </div>
       <div className="battle-cards">
-        <DiceCard values={battle.attackCard} compact />
+        <div className="battle-card-stack">
+          <DiceCard values={battle.attackEffectiveCard ?? battle.attackCard} compact />
+          {(battle.attackModifierValue ?? 0) !== 0 && (
+            <span
+              className={`modifier-chip${(battle.attackModifierValue ?? 0) > 0 ? ' positive' : ' negative'}`}
+            >
+              {(battle.attackModifierValue ?? 0) > 0 ? '+' : ''}
+              {battle.attackModifierValue}
+              ⚔
+            </span>
+          )}
+        </div>
         <span className="battle-vs">vs</span>
         {battle.defenseCard ? (
-          <DiceCard values={battle.defenseCard} compact />
+          <div className="battle-card-stack">
+            <DiceCard values={battle.defenseEffectiveCard ?? battle.defenseCard} compact />
+            {(battle.defenseModifierValue ?? 0) !== 0 && (
+              <span
+                className={`modifier-chip${(battle.defenseModifierValue ?? 0) > 0 ? ' positive' : ' negative'}`}
+              >
+                {(battle.defenseModifierValue ?? 0) > 0 ? '+' : ''}
+                {battle.defenseModifierValue}
+                🛡
+              </span>
+            )}
+          </div>
         ) : (
           <span className="battle-blocked">{battle.blocked ? '🛡️' : '—'}</span>
         )}

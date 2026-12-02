@@ -1,6 +1,11 @@
 import type { ClientGameState } from '@teg/shared';
 import { useI18n } from '../../lib/i18n.tsx';
-import { colorHex, playerById } from '../../lib/gameUtils.ts';
+import {
+  colorHex,
+  modifierScopeIcon,
+  modifiersForPlayer,
+  playerById,
+} from '../../lib/gameUtils.ts';
 
 export default function PlayerList({
   state,
@@ -9,7 +14,7 @@ export default function PlayerList({
   state: ClientGameState;
   youId?: string;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const ordered = [
     ...state.turnOrder
       .map((id) => playerById(state, id))
@@ -26,6 +31,7 @@ export default function PlayerList({
       <ul className="player-list">
         {ordered.map((player, index) => {
           const isCurrent = player.id === state.currentPlayerId;
+          const modifiers = modifiersForPlayer(state, player.id);
           return (
             <li
               key={player.id}
@@ -49,6 +55,21 @@ export default function PlayerList({
                   {t('countryCount', { count: player.countryCount })} · {player.diceCount}🎲 ·{' '}
                   {player.effectCount}🎴
                 </small>
+                {modifiers.length > 0 && (
+                  <div className="player-modifiers">
+                    {modifiers.map((modifier) => (
+                      <span
+                        key={modifier.id}
+                        className={`modifier-chip${modifier.value > 0 ? ' positive' : ' negative'}`}
+                        title={modifier.label[lang]}
+                      >
+                        {modifier.value > 0 ? '+' : ''}
+                        {modifier.value}
+                        {modifierScopeIcon(modifier.scope)}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="player-badges">
                 {player.isHost && <span className="badge">{t('host')}</span>}

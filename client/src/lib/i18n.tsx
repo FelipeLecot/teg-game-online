@@ -98,6 +98,20 @@ const DICTIONARY: Dictionary = {
   spyHand: { en: "You saw {name}'s hand", es: 'Viste la mano de {name}' },
   stealTitle: { en: 'Card stolen', es: 'Carta robada' },
   stole: { en: 'You stole {card} from {name}.', es: 'Le robaste {card} a {name}.' },
+  sabotageTitle: { en: 'Sabotage', es: 'Sabotaje' },
+  sabotaged: {
+    en: 'You made {name} discard {card}.',
+    es: 'Hiciste que {name} descarte {card}.',
+  },
+  salvageTitle: { en: 'Salvage', es: 'Rescatar' },
+  salvagedCard: {
+    en: 'You recovered {card} from the discard pile.',
+    es: 'Recuperaste {card} del descarte.',
+  },
+  truceBanner: {
+    en: 'Truce: no attacks until the end of the round.',
+    es: 'Tregua: no hay ataques hasta el final de la ronda.',
+  },
   close: { en: 'Close', es: 'Cerrar' },
   gameOver: { en: 'Game over', es: 'Fin de la partida' },
   winner: { en: '{name} wins!', es: '¡{name} gana!' },

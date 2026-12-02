@@ -59,6 +59,13 @@ const ICONS: Record<EffectCardKind, string> = {
   'instant-conquer': '⚔️',
   'block-attack': '🛡️',
   'conditional-conquer': '🌍',
+  salvage: '♻️',
+  sabotage: '💥',
+  rally: '📣',
+  fortify: '🏰',
+  'sabotage-country': '🧨',
+  'weaken-player': '🥀',
+  truce: '🕊️',
 };
 
 export function EffectHand({

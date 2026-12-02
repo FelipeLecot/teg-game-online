@@ -5,6 +5,8 @@ import {
   colorHex,
   controlsContinent,
   countryById,
+  modifierScopeIcon,
+  modifiersForCountry,
   playerById,
   validAttackTargets,
 } from '../../lib/gameUtils.ts';
@@ -71,6 +73,7 @@ export default function Board({
                 const isTarget = selectedTarget === countryId;
                 const isValidTarget = targets.has(countryId);
                 const isEffectTarget = effectTargets?.has(countryId) ?? false;
+                const modifiers = modifiersForCountry(state, countryId);
 
                 return (
                   <button
@@ -99,6 +102,21 @@ export default function Board({
                   >
                     <span className="country-owner-dot" />
                     <span className="country-name">{country.name[lang]}</span>
+                    {modifiers.length > 0 && (
+                      <span className="country-modifiers">
+                        {modifiers.map((modifier) => (
+                          <span
+                            key={modifier.id}
+                            className={`modifier-chip${modifier.value > 0 ? ' positive' : ' negative'}`}
+                            title={modifier.label[lang]}
+                          >
+                            {modifier.value > 0 ? '+' : ''}
+                            {modifier.value}
+                            {modifierScopeIcon(modifier.scope)}
+                          </span>
+                        ))}
+                      </span>
+                    )}
                     {isOrigin && <span className="country-tag">{t('fromCountry')}</span>}
                   </button>
                 );
