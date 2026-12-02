@@ -1398,6 +1398,24 @@ ul {
   font-size: 0.78rem;
 }
 
+.target-banner .primary-button {
+  padding: 0.35rem 0.75rem;
+  font-size: 0.75rem;
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  color: #241304;
+  box-shadow: 0 6px 18px rgba(249, 115, 22, 0.25);
+}
+
+.target-banner .primary-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.target-banner .primary-button:disabled {
+  background: #333c52;
+  color: #8b95aa;
+  box-shadow: none;
+}
+
 /* Modals */
 .modal-backdrop {
   position: fixed;
