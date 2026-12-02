@@ -11,7 +11,7 @@ The game is played in the browser over Socket.IO. The server is authoritative: i
 - **Random map mode**: a seeded generator builds a connected 50-country map across six continents, with balanced continent sizes and at least two borders per country.
 - **Secret objectives**: occupation objectives scaled to the number of players, plus optional elimination objectives. Objectives are only shown to their owner and revealed at the end.
 - **Dice cards**: the 56 unique descending triples (`666` … `111`). Attackers play a card, defenders either play one of their own or draw a random card from the central deck. Higher value wins each slot; ties go to the defender; the majority wins the battle. Both cards are discarded and recycle into the deck.
-- **Special cards**: Spy, Steal Card, Extra Dice, Instant Conquest, Block Attack and Conditional Conquest. Most can be played at any time; Block Attack is a battle reaction; Conditional Conquest requires controlling a whole continent. The set is data-driven and easy to extend.
+- **Special cards**: a 13-card set covering information, card economy, conquest, defence, buffs, debuffs and a round-long truce. Most cards are playable at any time, including during another player’s turn; Block Attack is a battle reaction; Rally and Conditional Conquest are restricted to your turn. The set is data-driven and easy to extend.
 - **Round economy**: at the end of a round each player draws one die per two countries, one special card per conquest and one per controlled continent. Hands are limited to 15 cards; players choose what to discard.
 - **Elimination**: losing your last country eliminates you. Elimination objectives are optional, and a target eliminated by someone else converts the objective into the common “control N countries” objective.
 - **Pre-game phase** (optional): starting special cards can be played in reverse turn order before the first round.
@@ -25,6 +25,28 @@ The game is played in the browser over Socket.IO. The server is authoritative: i
 2. To attack: select one of your countries, then a bordering enemy country, then a dice card. The defender chooses a random card or one of their own (or blocks with a special card).
 3. A player may end their turn at any time, even with cards left.
 4. When the last player of the round ends their turn, rewards are dealt, players discard down to the hand limit, and the next round starts with the next player in the rotation (for `A → B → C`, the next round starts `B → C → A`).
+
+## Special cards
+
+Cards are awarded at the end of a round: one for conquering at least one country, plus one per controlled continent. The starting hand is configurable (normally zero). All bonuses and penalties are applied to the three dice values, clamped between 1 and 6, and shown on the board.
+
+| Card | Timing | Target | Effect |
+| --- | --- | --- | --- |
+| Spy | Any time | Player | View the target’s hand privately. |
+| Steal Card | Any time | Player | Steal a random card from the target. |
+| Sabotage | Any time | Player | Force the target to discard a random card. |
+| Extra Dice | Any time | — | Draw two dice cards. |
+| Salvage | Any time | — | Recover a random card from the discard pile. |
+| Instant Conquest | Any time | Country | Conquer a country bordering one of yours. |
+| Conditional Conquest | Your turn | Country | Conquer a country in a continent you fully control. |
+| Block Attack | Battle | — | Cancel an incoming attack; the attacker still loses their card. |
+| Rally | Your turn | — | +1 to your attack values until the end of your turn. |
+| Fortify | Any time | Your country | +1 defence to that country until the end of the round. |
+| Sabotage Country | Any time | Enemy country | -1 defence to that country until the end of the round. |
+| Weaken Player | Any time | Player | -1 to all of that player’s battles until the end of the round. |
+| Truce | Any time | — | No attacks until the end of the round. |
+
+Turn buffs expire when the turn ends; country and player modifiers expire at the end of the round. Country modifiers are removed if the country changes owner.
 
 ## Project structure
 
@@ -108,7 +130,7 @@ PORT=3001
 - **Countries**: 50, grouped as North America (10, +5), South America (6, +3), Europe (9, +5), Africa (6, +3), Asia (15, +7) and Oceania (4, +2).
 - **Dice deck**: all 56 non-increasing triples of 1–6.
 - **Objective scaling**: the target total is `floor(50 / players) + 3`, so a two-player objective requires at least 28 countries and a six-player objective at least 11.
-- **Special deck**: three copies of each of the six cards (18 cards), reshuffled from the used pile when empty.
+- **Special deck**: three copies of each of the thirteen cards (39 cards), reshuffled from the used pile when empty.
 - **Hand limit**: 15 cards, dice and specials combined.
 
 ## Testing
@@ -131,6 +153,6 @@ The full playable loop is implemented: lobby, map, secret objectives, battles, s
 Known limitations / possible next work:
 
 - The board is rendered as continent columns rather than a geographic SVG map.
-- The special card list is a starter set of six; adding a card means adding a definition in `shared/src/effectCards.ts` and a resolution branch in `shared`/`engine`.
+- The special card set has thirteen cards; adding another means adding a definition in `shared/src/effectCards.ts` and a resolution branch in the engine.
 - Games live in server memory; restarting the server drops them. There are no accounts or database.
 - Error messages are returned by the server in English; the rest of the UI is bilingual.
