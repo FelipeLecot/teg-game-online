@@ -782,6 +782,57 @@ export class GameEngine {
     this.endRoundDistribution();
   }
 
+  /** Used by the server when a defender disconnects or takes too long. */
+  autoDefend(playerId: string): void {
+    if (!this.pendingAttack || this.pendingAttack.defenderId !== playerId) return;
+
+    try {
+      this.defend(playerId, { type: 'random' });
+      return;
+    } catch {
+      // The central deck can be empty when every card is in a player's hand.
+    }
+
+    const defender = this.getPlayer(playerId);
+    if (!defender) return;
+
+    const lowest = [...defender.diceCards].sort(
+      (left, right) => left[0] + left[1] + left[2] - (right[0] + right[1] + right[2]),
+    )[0];
+    if (lowest) {
+      this.defend(playerId, { type: 'own', card: lowest });
+      return;
+    }
+
+    const block = defender.effectCards.find((card) => card.kind === 'block-attack');
+    if (block) {
+      this.defend(playerId, { type: 'block', cardId: block.id });
+      return;
+    }
+
+    // Absolute last resort: the defender keeps the country but the attack ends.
+    const attack = this.pendingAttack;
+    this.lastAttack = {
+      attackerId: attack.attackerId,
+      defenderId: attack.defenderId,
+      fromCountryId: attack.fromCountryId,
+      toCountryId: attack.toCountryId,
+      attackCard: attack.attackCard,
+      attackerWinsSlots: 0,
+      defenderWinsSlots: 3,
+      conquered: false,
+      blocked: false,
+    };
+    this.pendingAttack = undefined;
+    this.phase = 'turn';
+    this.addLog(
+      'defense',
+      `${this.playerName(playerId)} had no cards to defend and kept the country.`,
+      `${this.playerName(playerId)} no tenía cartas para defenderse y conservó el país.`,
+      playerId,
+    );
+  }
+
   passPregame(playerId: string): void {
     if (this.phase !== 'pregame') throw new Error('The pre-game phase is over.');
     if (this.pregameQueue[0] !== playerId) throw new Error('Wait for your pre-game turn.');
@@ -1136,6 +1187,7 @@ export class GameEngine {
       players: publicPlayers,
       countries: this.map.countries,
       continents: this.map.continents,
+      owners: Object.fromEntries(this.ownerByCountry),
       turnOrder: [...this.turnOrder],
       currentPlayerId: this.currentPlayerId,
       pregamePlayerIds: this.phase === 'pregame' ? [...this.pregameQueue] : undefined,

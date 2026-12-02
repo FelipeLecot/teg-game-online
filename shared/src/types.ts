@@ -186,6 +186,8 @@ export interface ClientGameState {
   players: PublicPlayer[];
   countries: CountryDef[];
   continents: ContinentDef[];
+  /** countryId -> playerId */
+  owners: Record<string, string>;
   turnOrder: string[];
   currentPlayerId?: string;
   pregamePlayerIds?: string[];
