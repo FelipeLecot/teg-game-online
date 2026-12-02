@@ -22,9 +22,13 @@ import { RoomManager } from './rooms.ts';
 const app = express();
 const server = http.createServer(app);
 
+const allowedOrigins = process.env.CLIENT_ORIGIN?.split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 const io = new Server(server, {
   cors: {
-    origin: true,
+    origin: allowedOrigins && allowedOrigins.length > 0 ? allowedOrigins : true,
     methods: ['GET', 'POST'],
   },
 });
