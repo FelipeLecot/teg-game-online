@@ -94,16 +94,28 @@ export function EffectHand({
                   ? t('battleCard')
                   : t('ownTurn');
             const needsOwnTurn = definition.timing === 'own-turn';
-            const isBattleOnly = definition.timing === 'battle';
-            const blockedByPhase =
-              disabled ||
-              isBattleOnly ||
-              (needsOwnTurn && !isMyTurn) ||
-              (state.phase === 'pregame' && !isPregameTurn) ||
-              state.phase === 'discard' ||
-              state.phase === 'ended';
-            const cannotPlayHere =
-              state.phase === 'defense' && card.kind === 'instant-conquer';
+            let unavailableKey: string | undefined;
+            if (state.phase === 'ended') {
+              unavailableKey = 'effectUnavailableEnded';
+            } else if (definition.timing === 'battle') {
+              unavailableKey =
+                state.phase === 'defense'
+                  ? 'effectUseInDefensePrompt'
+                  : 'effectUnavailableBattle';
+            } else if (
+              state.phase === 'defense' &&
+              (card.kind === 'instant-conquer' || needsOwnTurn)
+            ) {
+              unavailableKey = 'effectUnavailableDefense';
+            } else if (needsOwnTurn && !isMyTurn) {
+              unavailableKey = 'effectUnavailableOwnTurn';
+            } else if (state.phase === 'pregame' && !isPregameTurn) {
+              unavailableKey = 'effectUnavailablePregame';
+            } else if (state.phase === 'discard') {
+              unavailableKey = 'effectUnavailableDiscard';
+            }
+            const unavailableLabel = unavailableKey ? t(unavailableKey) : undefined;
+            const blockedByPhase = disabled || Boolean(unavailableKey);
 
             return (
               <li key={card.id} className={`effect-card effect-${card.kind}`}>
@@ -115,21 +127,23 @@ export function EffectHand({
                   </div>
                   <p>{definition.description[lang]}</p>
                 </div>
-                <button
-                  type="button"
-                  className="small-button"
-                  disabled={blockedByPhase || cannotPlayHere}
-                  onClick={() => onPlay(card)}
-                  title={
-                    isBattleOnly
-                      ? t('defensive')
-                      : cannotPlayHere
-                        ? t('waiting')
-                        : undefined
-                  }
-                >
-                  {t('play')}
-                </button>
+                <div className="effect-action">
+                  <button
+                    type="button"
+                    className="small-button"
+                    disabled={blockedByPhase}
+                    onClick={() => onPlay(card)}
+                    title={unavailableLabel}
+                    aria-describedby={unavailableLabel ? `effect-reason-${card.id}` : undefined}
+                  >
+                    {t('play')}
+                  </button>
+                  {unavailableLabel && (
+                    <span className="effect-unavailable" id={`effect-reason-${card.id}`}>
+                      {unavailableLabel}
+                    </span>
+                  )}
+                </div>
               </li>
             );
           })}

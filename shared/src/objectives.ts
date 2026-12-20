@@ -184,18 +184,30 @@ const officialOccupationCandidates = (map: MapDef, playerCount: number): Candida
     .filter((candidate) => candidate.conditions.length > 0);
 };
 
+const shuffleWithRng = <T,>(items: T[], rng: Rng): T[] => {
+  const result = [...items];
+  for (let index = result.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(rng() * (index + 1));
+    [result[index], result[swap]] = [result[swap], result[index]];
+  }
+  return result;
+};
+
 const randomOccupationCandidates = (
   map: MapDef,
   playerCount: number,
   count: number,
   rng: Rng,
 ): Candidate[] => {
-  const shuffledContinents = [...map.continents].sort(() => rng() - 0.5);
+  const shuffledContinents = shuffleWithRng(map.continents, rng);
   const perPlayer = Math.floor(map.countries.length / Math.max(1, playerCount));
+  // Just like the official objectives, a random objective must require more
+  // countries than any player can be dealt at setup, otherwise the game can
+  // start with a player already meeting their secret objective.
+  const targetTotal = perPlayer + 3;
   const candidates: Candidate[] = [];
 
   for (let index = 0; index < count; index += 1) {
-    const targetTotal = Math.max(5, perPlayer + Math.floor(rng() * 4) - 1);
     const first = shuffledContinents[index % shuffledContinents.length];
     const second =
       shuffledContinents[(index + 1 + Math.floor(rng() * 3)) % shuffledContinents.length];
@@ -219,6 +231,14 @@ const randomOccupationCandidates = (
       }
     }
 
+    const specifiedTotal = conditions.reduce(
+      (total, condition) => total + (condition.type === 'countries' ? condition.count : 0),
+      0,
+    );
+    if (specifiedTotal < targetTotal) {
+      conditions.push({ type: 'any', count: targetTotal });
+    }
+
     candidates.push({
       id: `random-occupy-${index + 1}`,
       kind: 'occupy',
@@ -235,7 +255,7 @@ const destructionCandidates = (
   rng: Rng,
 ): Candidate[] => {
   if (!config.eliminationObjective || players.length < 2) return [];
-  const targets = [...players].sort(() => rng() - 0.5);
+  const targets = shuffleWithRng(players, rng);
   const cap = Math.min(2, players.length - 1);
   return targets.slice(0, cap).map((target) => ({
     id: `destroy-${target.id}`,
@@ -278,18 +298,13 @@ export function buildObjectives(
       : randomOccupationCandidates(map, players.length, needed + 3, rng);
   const destruction = destructionCandidates(players, config, rng);
 
-  // A player must never receive an objective that targets themselves.
-  const pool = [...occupation, ...destruction].filter((candidate) => {
-    if (candidate.kind !== 'destroy') return true;
-    const condition = candidate.conditions[0];
-    return condition?.type === 'destroy' ? true : false;
-  });
+  const pool = [...occupation, ...destruction];
 
   if (pool.length < needed) {
     pool.push(...randomOccupationCandidates(map, players.length, needed - pool.length + 2, rng));
   }
 
-  const shuffled = [...pool].sort(() => rng() - 0.5);
+  const shuffled = shuffleWithRng(pool, rng);
   const selected: Candidate[] = [];
   const usedIds = new Set<string>();
 

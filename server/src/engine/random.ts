@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 export type Rng = () => number;
 
 const hashSeed = (seed: string): number => {
@@ -22,7 +24,9 @@ export function createRng(seed: string): Rng {
 }
 
 export function randomSeed(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  // Game seeds drive card shuffles, objectives and steal outcomes. They must
+  // not be guessable from the clock or Math.random().
+  return randomBytes(16).toString('hex');
 }
 
 export function shuffle<T>(items: T[], rng: Rng): T[] {

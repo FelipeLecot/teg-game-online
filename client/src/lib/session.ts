@@ -19,17 +19,33 @@ export function loadSession(): StoredSession | null {
 }
 
 export function saveSession(session: StoredSession): void {
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // Storage can be unavailable in private browsing; the in-memory session still works.
+  }
 }
 
 export function clearSession(): void {
-  localStorage.removeItem(SESSION_KEY);
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Ignore storage failures.
+  }
 }
 
 export function loadName(): string {
-  return localStorage.getItem(NAME_KEY) ?? '';
+  try {
+    return localStorage.getItem(NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
 }
 
 export function saveName(name: string): void {
-  localStorage.setItem(NAME_KEY, name.slice(0, 24));
+  try {
+    localStorage.setItem(NAME_KEY, name.slice(0, 24));
+  } catch {
+    // Ignore storage failures.
+  }
 }

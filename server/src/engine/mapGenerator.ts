@@ -103,6 +103,13 @@ const buildContinentalGraph = (groups: string[][], rng: Rng): Map<string, Set<st
     for (let attempt = 0; attempt < 200; attempt += 1) {
       if (addEdge(adjacency, pickOne(from, rng), pickOne(to, rng))) return;
     }
+    // Deterministic fallback so a connected map is guaranteed even if random
+    // sampling repeatedly picks pairs that already border each other.
+    for (const first of shuffle(from, rng)) {
+      for (const second of shuffle(to, rng)) {
+        if (addEdge(adjacency, first, second)) return;
+      }
+    }
   };
 
   for (let index = 0; index < continentRing.length; index += 1) {
@@ -210,10 +217,23 @@ export function validateMap(map: MapDef): string[] {
   for (const continent of map.continents) {
     if (continent.countries.length === 0) problems.push(`${continent.id} is empty`);
     for (const countryId of continent.countries) {
+      const country = map.countries.find((item) => item.id === countryId);
+      if (!country) {
+        problems.push(`${continent.id} lists unknown country ${countryId}`);
+      } else if (country.continentId !== continent.id) {
+        problems.push(`${countryId} continent mismatch with ${continent.id}`);
+      }
       if (continentByCountry.has(countryId)) {
         problems.push(`${countryId} belongs to more than one continent`);
       }
       continentByCountry.set(countryId, continent.id);
+    }
+  }
+  for (const country of map.countries) {
+    if (!continentByCountry.has(country.id)) {
+      problems.push(`${country.id} does not belong to any continent`);
+    } else if (continentByCountry.get(country.id) !== country.continentId) {
+      problems.push(`${country.id} continentId does not match its continent`);
     }
   }
 

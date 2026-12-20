@@ -11,8 +11,8 @@ The game is played in the browser over Socket.IO. The server is authoritative: i
 - **Random map mode**: a seeded generator builds a connected 50-country map across six continents, with balanced continent sizes and at least two borders per country.
 - **Secret objectives**: occupation objectives scaled to the number of players, plus optional elimination objectives. Objectives are only shown to their owner and revealed at the end.
 - **Dice cards**: the 56 unique descending triples (`666` … `111`). Attackers play a card, defenders either play one of their own or draw a random card from the central deck. Higher value wins each slot; ties go to the defender; the majority wins the battle. Both cards are discarded and recycle into the deck.
-- **Special cards**: Spy, Steal Card, Extra Dice, Instant Conquest, Block Attack and Conditional Conquest. Most can be played at any time; Block Attack is a battle reaction; Conditional Conquest requires controlling a whole continent. The set is data-driven and easy to extend.
-- **Round economy**: at the end of a round each player draws one die per two countries, one special card per conquest and one per controlled continent. Hands are limited to 15 cards; players choose what to discard.
+- **Special cards**: Spy, Steal Card, Extra Dice, Instant Conquest, Block Attack and Conditional Conquest. Most can be played at any time; Block Attack is a battle reaction; Conditional Conquest takes the last country of a continent when you already own every other country there. The set is data-driven and easy to extend.
+- **Round economy**: at the end of a round each player draws one die per two countries, a special card if they conquered at least one country (configurable), and one per controlled continent. Hands are limited to 15 cards; players choose what to discard.
 - **Elimination**: losing your last country eliminates you. Elimination objectives are optional, and a target eliminated by someone else converts the objective into the common “control N countries” objective.
 - **Pre-game phase** (optional): starting special cards can be played in reverse turn order before the first round.
 - **Reconnection**: a private token stored in the browser resumes your seat after a refresh.
@@ -71,6 +71,7 @@ npm run dev:client # client only
 npm run typecheck  # shared, server and client
 npm test           # engine and map tests
 npm run build      # production client build
+npm run lint       # client ESLint checks
 npm start          # production server (serves client/dist)
 ```
 
@@ -120,17 +121,18 @@ npm test
 The server tests cover:
 
 - the 56-card deck and tie rules;
-- standard and random map validity, symmetry and connectivity;
-- objective uniqueness, bounds and scaling;
-- setup, attacks, defence, blocking, effects, turn rotation, discards, elimination and victory.
+- standard and random map validity, symmetry, connectivity and bridge guarantees;
+- objective uniqueness, bounds, scaling, and never starting with a completed or self-targeted objective;
+- setup, attacks, defence, blocking, effects, turn rotation, discards, elimination and victory;
+- session resume, stale-tab disconnects, host election, and private-vs-public seed separation.
 
 ## Status and next steps
 
-The full playable loop is implemented: lobby, map, secret objectives, battles, special cards, round rewards, discards, elimination, victory and reconnection.
+The full playable loop is implemented: lobby, map, secret objectives, battles, special cards, round rewards, discards, elimination, victory, rematch and reconnection.
 
 Known limitations / possible next work:
 
 - The board is rendered as continent columns rather than a geographic SVG map.
 - The special card list is a starter set of six; adding a card means adding a definition in `shared/src/effectCards.ts` and a resolution branch in `shared`/`engine`.
 - Games live in server memory; restarting the server drops them. There are no accounts or database.
-- Error messages are returned by the server in English; the rest of the UI is bilingual.
+- Server error messages are English strings; the client maps known messages to its bilingual dictionary in `client/src/lib/errors.ts`, so new server errors need a matching entry there and in `client/src/lib/i18n.tsx`.

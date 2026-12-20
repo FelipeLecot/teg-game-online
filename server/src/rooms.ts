@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt as secureRandomInt, randomUUID } from 'node:crypto';
 import type { Server, Socket } from 'socket.io';
 import {
   GAME_CODE_ALPHABET,
@@ -69,6 +69,9 @@ export class RoomManager {
       const room = this.rooms.get(code);
       if (!room) throw new Error('Game not found. Check the code.');
       if (room.engine.phase !== 'lobby') throw new Error('That game has already started.');
+      if (room.engine.players.length >= room.engine.config.maxPlayers) {
+        throw new Error('This game is full.');
+      }
 
       this.detach(socket);
       const token = randomUUID();
@@ -85,7 +88,19 @@ export class RoomManager {
       const code = (payload?.code ?? '').trim().toUpperCase();
       const room = this.rooms.get(code);
       if (!room) throw new Error('Game not found. Check the code.');
-      const player = room.engine.reconnect(payload?.token ?? '', socket.id);
+      const token = typeof payload?.token === 'string' ? payload.token : '';
+      const existing = room.engine.getPlayerByToken(token);
+      if (!existing) throw new Error('That seat is no longer available.');
+
+      // Only detach a socket from whatever it was doing after the token has
+      // been validated. Resuming the same seat from the same socket is a no-op
+      // rather than a lobby leave/rejoin.
+      const current = this.sessions.get(socket.id);
+      const sameSeat =
+        current?.code === code && current.playerId === existing.id;
+      if (!sameSeat) this.detach(socket);
+
+      const player = room.engine.reconnect(token, socket.id);
       if (!player) throw new Error('That seat is no longer available.');
 
       const lobbyTimer = room.lobbyTimers.get(player.id);
@@ -197,6 +212,17 @@ export class RoomManager {
     });
   };
 
+  rematch = (socket: Socket, ack?: Ack<SessionInfo>): void => {
+    this.respond(ack, () => {
+      const { room, session } = this.requireSession(socket);
+      room.engine.rematch(session.playerId);
+      room.lastActivity = Date.now();
+      this.broadcast(room);
+      this.scheduleTimers(room);
+      return this.sessionInfo(room, session.playerId, session.token);
+    });
+  };
+
   disconnect = (socket: Socket): void => {
     const session = this.sessions.get(socket.id);
     if (!session) return;
@@ -206,18 +232,17 @@ export class RoomManager {
     if (!room) return;
     const player = room.engine.getPlayer(session.playerId);
     if (!player) return;
+    // A stale socket from an old tab must never disconnect the seat after a
+    // newer socket has resumed it.
+    if (player.socketId !== socket.id) return;
+    if (!player.connected) return;
 
     room.engine.setConnected(player.id, false);
     room.lastActivity = Date.now();
 
     if (room.engine.phase === 'lobby') {
-      if (player.isHost) {
-        player.isHost = false;
-        const nextHost = room.engine.players.find(
-          (candidate) => candidate.connected && candidate.id !== player.id,
-        );
-        if (nextHost) nextHost.isHost = true;
-      }
+      const previousTimer = room.lobbyTimers.get(player.id);
+      if (previousTimer) clearTimeout(previousTimer);
       const timer = setTimeout(() => {
         room.lobbyTimers.delete(player.id);
         if (room.engine.phase !== 'lobby') return;
@@ -235,6 +260,15 @@ export class RoomManager {
   };
 
   private bindSocket(socket: Socket, code: string, playerId: string, token: string): void {
+    // The newest socket for a seat owns it. Drop any older session binding so
+    // the old tab cannot act or accidentally disconnect the new connection.
+    for (const [otherSocketId, otherSession] of [...this.sessions.entries()]) {
+      if (otherSocketId === socket.id) continue;
+      if (otherSession.code === code && otherSession.playerId === playerId) {
+        this.sessions.delete(otherSocketId);
+        this.io.sockets.sockets.get(otherSocketId)?.leave(code);
+      }
+    }
     this.sessions.set(socket.id, { code, playerId, token });
     socket.join(code);
   }
@@ -244,6 +278,8 @@ export class RoomManager {
     socket.leave(session.code);
     const room = this.rooms.get(session.code);
     if (!room) return;
+    const player = room.engine.getPlayer(session.playerId);
+    if (!player || player.socketId !== socket.id) return;
 
     if (room.engine.phase === 'lobby') {
       const timer = room.lobbyTimers.get(session.playerId);
@@ -323,13 +359,25 @@ export class RoomManager {
         };
       }
     } else if (engine.phase === 'discard' && engine.pendingDiscard.size > 0) {
-      const players = [...engine.pendingDiscard].map((id) => engine.getPlayer(id));
-      const anyConnected = players.some((player) => player?.connected);
-      delay = anyConnected ? DEFENSE_TIMEOUT_MS : DISCONNECTED_ACTION_MS;
-      action = () => {
-        for (const id of [...engine.pendingDiscard]) engine.autoDiscard(id);
-        this.afterAction(room);
-      };
+      const disconnected = [...engine.pendingDiscard].filter(
+        (id) => !engine.getPlayer(id)?.connected,
+      );
+      if (disconnected.length > 0) {
+        // Finish absent players promptly without auto-discarding connected ones.
+        delay = DISCONNECTED_ACTION_MS;
+        action = () => {
+          for (const id of disconnected) {
+            if (engine.pendingDiscard.has(id)) engine.autoDiscard(id);
+          }
+          this.afterAction(room);
+        };
+      } else {
+        delay = DEFENSE_TIMEOUT_MS;
+        action = () => {
+          for (const id of [...engine.pendingDiscard]) engine.autoDiscard(id);
+          this.afterAction(room);
+        };
+      }
     } else if (engine.phase === 'pregame') {
       const current = engine.pregameQueue[0];
       const player = current ? engine.getPlayer(current) : undefined;
@@ -381,7 +429,7 @@ export class RoomManager {
     for (let attempt = 0; attempt < 100; attempt += 1) {
       let code = '';
       for (let index = 0; index < GAME_CODE_LENGTH; index += 1) {
-        code += GAME_CODE_ALPHABET[Math.floor(Math.random() * GAME_CODE_ALPHABET.length)];
+        code += GAME_CODE_ALPHABET[secureRandomInt(GAME_CODE_ALPHABET.length)];
       }
       if (!this.rooms.has(code)) return code;
     }

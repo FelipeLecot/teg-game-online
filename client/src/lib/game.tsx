@@ -66,6 +66,7 @@ export interface GameApi {
   endTurn: () => Promise<boolean>;
   discard: (dice: DiceCard[], effects: string[]) => Promise<boolean>;
   passPregame: () => Promise<boolean>;
+  rematch: () => Promise<boolean>;
 }
 
 const GameContext = React.createContext<GameApi | null>(null);
@@ -80,18 +81,33 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const sessionRef = React.useRef<StoredSession | null>(loadSession());
   const stateRef = React.useRef<ClientGameState | null>(null);
   const resumeInFlight = React.useRef(false);
+  const resumeRetryRef = React.useRef<number | null>(null);
+  const resumeRef = React.useRef<() => Promise<void>>(async () => {});
+
+  const clearResumeRetry = React.useCallback(() => {
+    if (resumeRetryRef.current !== null) {
+      window.clearTimeout(resumeRetryRef.current);
+      resumeRetryRef.current = null;
+    }
+  }, []);
 
   React.useEffect(() => {
     stateRef.current = state;
   }, [state]);
 
-  const applySession = React.useCallback((info: SessionInfo) => {
-    const stored = { code: info.code, token: info.token };
-    sessionRef.current = stored;
-    saveSession(stored);
-    setState(info.state);
-    setBooting(false);
-  }, []);
+  React.useEffect(() => () => clearResumeRetry(), [clearResumeRetry]);
+
+  const applySession = React.useCallback(
+    (info: SessionInfo) => {
+      clearResumeRetry();
+      const stored = { code: info.code, token: info.token };
+      sessionRef.current = stored;
+      saveSession(stored);
+      setState(info.state);
+      setBooting(false);
+    },
+    [clearResumeRetry],
+  );
 
   const resume = React.useCallback(async () => {
     const stored = sessionRef.current;
@@ -100,21 +116,43 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     if (resumeInFlight.current) return;
+    clearResumeRetry();
     resumeInFlight.current = true;
     const result = await request<SessionInfo>(SOCKET_EVENTS.resumeGame, stored);
     resumeInFlight.current = false;
+    // Ignore a late response if the player has since created/joined/left another game.
+    if (sessionRef.current !== stored) return;
     if (result.ok) {
       applySession(result.data);
       return;
     }
-    clearSession();
-    sessionRef.current = null;
-    setState(null);
-    setBooting(false);
-    if (!result.error.toLowerCase().includes('no longer available')) {
-      setError(result.error);
+    const message = result.error;
+    const isDefinitive =
+      /game not found/i.test(message) || /no longer available/i.test(message);
+    if (isDefinitive) {
+      clearSession();
+      sessionRef.current = null;
+      setState(null);
+      setBooting(false);
+      if (!/no longer available/i.test(message)) setError(message);
+      return;
     }
-  }, [applySession]);
+    // A timeout or temporary network failure must not discard a recoverable seat.
+    setBooting(false);
+    setError(message);
+    if (getSocket().connected && resumeRetryRef.current === null) {
+      resumeRetryRef.current = window.setTimeout(() => {
+        resumeRetryRef.current = null;
+        if (sessionRef.current === stored && getSocket().connected) {
+          void resumeRef.current();
+        }
+      }, 3000);
+    }
+  }, [applySession, clearResumeRetry]);
+
+  React.useEffect(() => {
+    resumeRef.current = resume;
+  }, [resume]);
 
   React.useEffect(() => {
     const socket = getSocket();
@@ -189,12 +227,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   );
 
   const leaveGame = React.useCallback(async () => {
+    clearResumeRetry();
     await request<null>(SOCKET_EVENTS.leaveGame);
     clearSession();
     sessionRef.current = null;
     setState(null);
     setEffectResult(null);
-  }, []);
+  }, [clearResumeRetry]);
 
   const runAction = React.useCallback(
     async (event: string, payload?: unknown): Promise<boolean> => {
@@ -247,15 +286,23 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     [runAction],
   );
 
+  const rematch = React.useCallback(
+    () => runAction(SOCKET_EVENTS.rematch),
+    [runAction],
+  );
+
+  const clearError = React.useCallback(() => setError(null), []);
+  const clearEffectResult = React.useCallback(() => setEffectResult(null), []);
+
   const value = React.useMemo<GameApi>(
     () => ({
       state,
       connected,
       booting,
       error,
-      clearError: () => setError(null),
+      clearError,
       effectResult,
-      clearEffectResult: () => setEffectResult(null),
+      clearEffectResult,
       createGame,
       joinGame,
       leaveGame,
@@ -267,13 +314,16 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       endTurn,
       discard,
       passPregame,
+      rematch,
     }),
     [
       state,
       connected,
       booting,
       error,
+      clearError,
       effectResult,
+      clearEffectResult,
       createGame,
       joinGame,
       leaveGame,
@@ -285,6 +335,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       endTurn,
       discard,
       passPregame,
+      rematch,
     ],
   );
 

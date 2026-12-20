@@ -11,6 +11,7 @@ export const SOCKET_EVENTS = {
   endTurn: 'game:endTurn',
   discard: 'game:discard',
   passPregame: 'game:pass-pregame',
+  rematch: 'game:rematch',
   state: 'game:state',
   error: 'game:error',
   effectResult: 'game:effect-result',

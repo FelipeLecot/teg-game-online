@@ -59,7 +59,9 @@ export class GameEngine {
   config: GameConfig;
   phase: GamePhase = 'lobby';
   map: MapDef;
+  /** Secret gameplay RNG seed. Never derived from a host-supplied map seed. */
   seed: string;
+  private mapSeed: string;
   players: GamePlayer[] = [];
   turnOrder: string[] = [];
   currentPlayerId?: string;
@@ -88,10 +90,11 @@ export class GameEngine {
   constructor(code: string, configInput?: Partial<GameConfig>, seed?: string) {
     this.code = code;
     this.config = normalizeConfig(configInput);
-    this.seed = this.config.randomSeed ?? seed ?? randomSeed();
+    this.seed = seed ?? randomSeed();
+    this.mapSeed = this.config.randomSeed ?? this.seed;
     this.rng = createRng(this.seed);
     this.map =
-      this.config.mapMode === 'random' ? generateRandomMap(this.seed) : STANDARD_MAP;
+      this.config.mapMode === 'random' ? generateRandomMap(this.mapSeed) : STANDARD_MAP;
     this.rebuildMapIndex();
   }
 
@@ -140,10 +143,20 @@ export class GameEngine {
       effectCards: [],
       objective: { ...EMPTY_OBJECTIVE },
       conqueredThisRound: 0,
-      isHost: this.players.length === 0,
+      isHost: false,
     };
     this.players.push(player);
+    this.ensureHost();
     return player;
+  }
+
+  /** Keeps exactly one connected host while the room is in the lobby or game over. */
+  ensureHost(): void {
+    if ((this.phase !== 'lobby' && this.phase !== 'ended') || this.players.length === 0) return;
+    if (this.players.some((player) => player.isHost && player.connected)) return;
+    const nextHost = this.players.find((player) => player.connected);
+    for (const player of this.players) player.isHost = false;
+    if (nextHost) nextHost.isHost = true;
   }
 
   private uniqueName(name: string): string {
@@ -162,9 +175,7 @@ export class GameEngine {
     const player = this.getPlayer(playerId);
     if (!player) return;
     this.players = this.players.filter((item) => item.id !== playerId);
-    if (player.isHost && this.players.length > 0) {
-      this.players[0].isHost = true;
-    }
+    this.ensureHost();
   }
 
   updateConfig(playerId: string, partial: Partial<GameConfig>): void {
@@ -179,9 +190,9 @@ export class GameEngine {
       next.mapMode !== this.config.mapMode || next.randomSeed !== this.config.randomSeed;
     this.config = next;
     if (mapChanged) {
-      this.seed = next.randomSeed ?? this.seed;
-      this.rng = createRng(this.seed);
-      this.map = next.mapMode === 'random' ? generateRandomMap(this.seed) : STANDARD_MAP;
+      this.mapSeed = next.randomSeed ?? this.seed;
+      this.map =
+        next.mapMode === 'random' ? generateRandomMap(this.mapSeed) : STANDARD_MAP;
       this.rebuildMapIndex();
     }
   }
@@ -191,6 +202,7 @@ export class GameEngine {
     if (!player) return;
     player.connected = connected;
     if (socketId) player.socketId = socketId;
+    this.ensureHost();
   }
 
   reconnect(token: string, socketId: string): GamePlayer | undefined {
@@ -198,6 +210,7 @@ export class GameEngine {
     if (!player) return undefined;
     player.connected = true;
     player.socketId = socketId;
+    this.ensureHost();
     return player;
   }
 
@@ -206,18 +219,28 @@ export class GameEngine {
     const host = this.getPlayer(hostId);
     if (!host?.isHost) throw new Error('Only the host can start the game.');
 
-    // Drop players that left the lobby while the host was preparing.
-    this.players = this.players.filter((player) => player.connected);
-    if (this.players.length < 2) throw new Error('At least two connected players are needed.');
-    if (!this.players.some((player) => player.isHost)) this.players[0].isHost = true;
+    // Drop players that left the lobby while the host was preparing. Validate
+    // first so a failed start does not mutate the room.
+    const connectedPlayers = this.players.filter((player) => player.connected);
+    if (connectedPlayers.length < 2) throw new Error('At least two connected players are needed.');
+    this.players = connectedPlayers;
+    this.ensureHost();
 
-    this.seed = this.config.randomSeed ?? this.seed;
+    // The gameplay RNG is seeded independently from the public map seed. A
+    // host-chosen map seed must not make decks, objectives or steals predictable.
     this.rng = createRng(this.seed);
+    this.mapSeed = this.config.randomSeed ?? this.seed;
     this.map =
-      this.config.mapMode === 'random' ? generateRandomMap(this.seed) : STANDARD_MAP;
+      this.config.mapMode === 'random' ? generateRandomMap(this.mapSeed) : STANDARD_MAP;
     this.rebuildMapIndex();
     this.ownerByCountry.clear();
     this.eliminatedBy.clear();
+    this.pendingAttack = undefined;
+    this.lastAttack = undefined;
+    this.pendingDiscard.clear();
+    this.pregameQueue = [];
+    this.winnerId = undefined;
+    this.revealedObjectives = {};
     this.log = [];
 
     for (const player of this.players) {
@@ -257,6 +280,21 @@ export class GameEngine {
     }
   }
 
+  rematch(hostId: string): void {
+    if (this.phase !== 'ended') throw new Error('The game is not over.');
+    this.ensureHost();
+    const host = this.getPlayer(hostId);
+    if (!host?.isHost) throw new Error('Only the host can start a rematch.');
+    this.seed = randomSeed();
+    this.phase = 'lobby';
+    try {
+      this.startGame(hostId);
+    } catch (error) {
+      this.phase = 'ended';
+      throw error;
+    }
+  }
+
   private distributeCountries(): void {
     const shuffled = shuffle(
       this.map.countries.map((country) => country.id),
@@ -282,9 +320,12 @@ export class GameEngine {
     const remaining = [...generated];
 
     for (const player of this.players) {
-      let index = remaining.findIndex((objective) => !this.objectiveTargetsPlayer(objective, player.id));
-      if (index === -1) index = 0;
-      const [objective] = remaining.splice(index, 1);
+      const index = remaining.findIndex(
+        (objective) => !this.objectiveTargetsPlayer(objective, player.id),
+      );
+      // Never hand a player an objective that targets themselves. If no
+      // non-self target is left, fall back to the neutral common objective.
+      const [objective] = index === -1 ? [] : remaining.splice(index, 1);
       player.objective =
         objective ??
         buildCommonObjective(
@@ -452,7 +493,9 @@ export class GameEngine {
     if (!isValidDiceCard(card)) throw new Error('That dice card is not valid.');
     if (!this.removeDiceCard(attacker, card)) throw new Error('You do not have that dice card.');
 
-    this.usedDice.push([...card]);
+    // Keep the attack card out of the discard pile until the battle resolves.
+    // Otherwise, when the central deck is empty, a random defence recycles and
+    // draws the exact card just played (which ties and always wins for the defender).
     this.pendingAttack = {
       attackerId: attacker.id,
       defenderId: defender.id,
@@ -485,6 +528,13 @@ export class GameEngine {
     const defender = this.getPlayer(defenderId);
     const attacker = this.getPlayer(attack.attackerId);
     if (!defender || !attacker) throw new Error('The battle is invalid.');
+    if (
+      !choice ||
+      typeof choice !== 'object' ||
+      (choice.type !== 'random' && choice.type !== 'own' && choice.type !== 'block')
+    ) {
+      throw new Error('Choose how to defend.');
+    }
 
     const toName = this.countryName(attack.toCountryId);
 
@@ -495,6 +545,7 @@ export class GameEngine {
       if (!blockCard) throw new Error('You do not have that Block Attack card.');
       this.removeEffectCard(defender, blockCard.id);
       this.usedEffects.push(blockCard);
+      this.usedDice.push([...attack.attackCard]);
 
       this.lastAttack = {
         attackerId: attacker.id,
@@ -537,7 +588,7 @@ export class GameEngine {
       defenseSource = 'own';
     }
 
-    this.usedDice.push([...defenseCard]);
+    this.usedDice.push([...attack.attackCard], [...defenseCard]);
     const comparison = compareDice(attack.attackCard, defenseCard);
 
     if (comparison.attackerWins) {
@@ -656,8 +707,11 @@ export class GameEngine {
         if (!neighboursOwned) throw new Error('That country does not border one of yours.');
       } else {
         const continent = getContinent(this.map, targetCountry.continentId);
-        if (!continent || !this.controlsContinent(player.id, continent.id)) {
-          throw new Error('You must control the whole continent first.');
+        const ownsEveryOtherCountry = continent?.countries.every(
+          (countryId) => countryId === targetCountry.id || this.ownerOf(countryId) === player.id,
+        );
+        if (!continent || !ownsEveryOtherCountry) {
+          throw new Error('You must own every other country in that continent first.');
         }
       }
     }
@@ -765,6 +819,8 @@ export class GameEngine {
     if (this.phase !== 'turn' || this.currentPlayerId !== playerId) {
       throw new Error('It is not your turn.');
     }
+    const player = this.getPlayer(playerId);
+    if (!player || player.eliminated) throw new Error('You are not in this game.');
     if (this.pendingAttack) throw new Error('Finish the current battle first.');
 
     const currentIndex = this.turnOrder.indexOf(playerId);
@@ -812,6 +868,7 @@ export class GameEngine {
 
     // Absolute last resort: the defender keeps the country but the attack ends.
     const attack = this.pendingAttack;
+    this.usedDice.push([...attack.attackCard]);
     this.lastAttack = {
       attackerId: attack.attackerId,
       defenderId: attack.defenderId,
@@ -836,11 +893,14 @@ export class GameEngine {
   passPregame(playerId: string): void {
     if (this.phase !== 'pregame') throw new Error('The pre-game phase is over.');
     if (this.pregameQueue[0] !== playerId) throw new Error('Wait for your pre-game turn.');
+    const player = this.getPlayer(playerId);
+    if (!player || player.eliminated) throw new Error('You are not in this game.');
     this.pregameQueue.shift();
     if (this.pregameQueue.length === 0) {
+      this.currentPlayerId = this.turnOrder.find((id) => !this.getPlayer(id)?.eliminated);
       this.phase = 'turn';
-      this.currentPlayerId = this.turnOrder[0];
       this.logTurnStarted();
+      this.checkVictory();
     } else {
       this.currentPlayerId = this.pregameQueue[0];
     }
@@ -914,11 +974,13 @@ export class GameEngine {
 
     for (const player of this.players) player.conqueredThisRound = 0;
 
-    this.turnOrder = this.turnOrder.filter((id) => !this.getPlayer(id)?.eliminated);
-    if (this.turnOrder.length === 0) return;
-
+    // Rotate the original round starter first, then drop eliminated seats. If
+    // the starter was eliminated mid-round, filtering first would wrongly skip
+    // the next active player in the rotation.
     const first = this.turnOrder.shift();
     if (first) this.turnOrder.push(first);
+    this.turnOrder = this.turnOrder.filter((id) => !this.getPlayer(id)?.eliminated);
+    if (this.turnOrder.length === 0) return;
 
     this.round += 1;
     this.currentPlayerId = this.turnOrder[0];
@@ -933,9 +995,18 @@ export class GameEngine {
     }
     const player = this.getPlayer(playerId);
     if (!player) throw new Error('You are not in this game.');
+    if (
+      !Array.isArray(dice) ||
+      !Array.isArray(effects) ||
+      dice.length > 56 ||
+      effects.length > 18
+    ) {
+      throw new Error('Invalid discard selection.');
+    }
 
     const uniqueDice = new Map<string, DiceCard>();
     for (const card of dice) {
+      if (!isValidDiceCard(card)) throw new Error('That dice card is not valid.');
       const key = card.join('');
       if (uniqueDice.has(key)) continue;
       if (!player.diceCards.some((owned) => sameDiceCard(owned, card))) {
@@ -944,7 +1015,11 @@ export class GameEngine {
       uniqueDice.set(key, card);
     }
 
-    const uniqueEffects = new Set(effects);
+    const uniqueEffects = new Set<string>();
+    for (const cardId of effects) {
+      if (typeof cardId !== 'string') throw new Error('That special card is not valid.');
+      uniqueEffects.add(cardId);
+    }
     for (const cardId of uniqueEffects) {
       if (!player.effectCards.some((card) => card.id === cardId)) {
         throw new Error('You do not have one of those special cards.');
@@ -1037,6 +1112,18 @@ export class GameEngine {
           this.map,
           this.players.map((item) => ({ id: item.id, name: item.name, color: item.color })),
         );
+      }
+    }
+
+    if (this.phase === 'pregame') {
+      const wasCurrent = this.pregameQueue[0] === player.id;
+      this.pregameQueue = this.pregameQueue.filter((id) => id !== player.id);
+      if (this.pregameQueue.length === 0) {
+        this.currentPlayerId = this.turnOrder.find((id) => !this.getPlayer(id)?.eliminated);
+        this.phase = 'turn';
+        this.logTurnStarted();
+      } else if (wasCurrent) {
+        this.currentPlayerId = this.pregameQueue[0];
       }
     }
   }

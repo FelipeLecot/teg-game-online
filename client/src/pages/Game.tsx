@@ -19,6 +19,7 @@ import {
   PlayerTargetModal,
 } from '../components/game/Modals.tsx';
 import LanguageToggle from '../components/LanguageToggle.tsx';
+import ConfirmDialog from '../components/ConfirmDialog.tsx';
 import { useGame } from '../lib/game.tsx';
 import { useI18n } from '../lib/i18n.tsx';
 import {
@@ -63,9 +64,11 @@ export default function Game() {
     leaveGame,
     effectResult,
     clearEffectResult,
+    rematch,
   } = useGame();
   const [localError, setLocalError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
+  const [confirmLeave, setConfirmLeave] = React.useState(false);
   const [origin, setOrigin] = React.useState<string | undefined>();
   const [target, setTarget] = React.useState<string | undefined>();
   const [card, setCard] = React.useState<DiceCardType | undefined>();
@@ -128,12 +131,13 @@ export default function Game() {
 
   const handleCountryClick = async (countryId: string) => {
     if (effectTarget) {
+      if (pending || !you || you.eliminated) return;
       if (!effectTargets?.has(countryId)) return;
       const ok = await run(() => playEffect(effectTarget.id, countryId));
       if (ok) setEffectTarget(null);
       return;
     }
-    if (!you || !isMyTurn || pending) return;
+    if (!you || you.eliminated || !isMyTurn || pending) return;
     const owner = state.owners[countryId];
     if (owner === you.id) {
       if (origin === countryId) {
@@ -231,7 +235,13 @@ export default function Game() {
             {connected ? t('connected') : t('offline')}
           </span>
           <LanguageToggle />
-          <button className="ghost-button" onClick={() => void leaveGame()}>
+          <button
+            className="ghost-button"
+            onClick={() => {
+              if (state.phase === 'ended') void leaveGame();
+              else setConfirmLeave(true);
+            }}
+          >
             {t('leave')}
           </button>
         </div>
@@ -366,6 +376,7 @@ export default function Game() {
           busy={pending}
           onDefend={(choice) => void handleDefend(choice)}
           onDefer={() => setDefenseOpen(false)}
+          onPlaySpecial={handlePlayEffect}
         />
       )}
       {mustDiscard && (
@@ -383,7 +394,26 @@ export default function Game() {
       {effectResult && (
         <EffectResultModal event={effectResult.event} state={state} onClose={clearEffectResult} />
       )}
-      {state.phase === 'ended' && <GameOverModal state={state} onLeave={() => void leaveGame()} />}
+      {state.phase === 'ended' && (
+        <GameOverModal
+          state={state}
+          busy={pending}
+          onRematch={() => void run(rematch)}
+          onLeave={() => void leaveGame()}
+        />
+      )}
+      {confirmLeave && (
+        <ConfirmDialog
+          title={t('confirmLeaveTitle')}
+          message={t('confirmLeaveMessage')}
+          confirmLabel={t('confirmLeaveAction')}
+          onCancel={() => setConfirmLeave(false)}
+          onConfirm={() => {
+            setConfirmLeave(false);
+            void leaveGame();
+          }}
+        />
+      )}
     </main>
   );
 }

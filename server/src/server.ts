@@ -78,6 +78,9 @@ io.on('connection', (socket) => {
   socket.on(SOCKET_EVENTS.passPregame, (ack?: Ack<null>) => {
     rooms.passPregame(socket, ack);
   });
+  socket.on(SOCKET_EVENTS.rematch, (ack?: Ack<SessionInfo>) => {
+    rooms.rematch(socket, ack);
+  });
   socket.on('disconnect', () => {
     rooms.disconnect(socket);
   });

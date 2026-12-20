@@ -110,14 +110,18 @@ export const validEffectCountries = (
       .map((country) => country.id);
   }
   if (kind === 'conditional-conquer') {
-    const controlled = new Set(
-      controlledContinents(state, playerId).map((continent) => continent.id),
-    );
     return state.countries
-      .filter(
-        (country) =>
-          state.owners[country.id] !== playerId && controlled.has(country.continentId),
-      )
+      .filter((country) => {
+        if (state.owners[country.id] === playerId) return false;
+        const continent = continentById(state, country.continentId);
+        return (
+          continent !== undefined &&
+          continent.countries.every(
+            (countryId) =>
+              countryId === country.id || state.owners[countryId] === playerId,
+          )
+        );
+      })
       .map((country) => country.id);
   }
   return [];

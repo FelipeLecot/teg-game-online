@@ -55,8 +55,8 @@ export const EFFECT_CARDS: Record<EffectCardKind, EffectCardDef> = {
     kind: 'conditional-conquer',
     name: { en: 'Conditional Conquest', es: 'Conquista condicional' },
     description: {
-      en: 'Conquer a country in a continent you fully control.',
-      es: 'Conquistá un país de un continente que controles por completo.',
+      en: 'Conquer the last country in a continent where you own every other country.',
+      es: 'Conquistá el último país de un continente donde ya poseas todos los demás.',
     },
     timing: 'own-turn',
     target: 'country',

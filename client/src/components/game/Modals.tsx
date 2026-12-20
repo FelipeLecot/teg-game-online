@@ -2,6 +2,7 @@ import React from 'react';
 import type {
   ClientGameState,
   DiceCard as DiceCardType,
+  EffectCardInstance,
   EffectCardKind,
   EffectResultEvent,
 } from '@teg/shared';
@@ -16,11 +17,13 @@ export function DefenseModal({
   busy,
   onDefend,
   onDefer,
+  onPlaySpecial,
 }: {
   state: ClientGameState;
   busy: boolean;
   onDefend: (choice: { type: 'random' } | { type: 'own'; card: DiceCardType } | { type: 'block'; cardId: string }) => void;
   onDefer: () => void;
+  onPlaySpecial: (card: EffectCardInstance) => void;
 }) {
   const { t, lang } = useI18n();
   const [selected, setSelected] = React.useState<DiceCardType | undefined>();
@@ -31,6 +34,10 @@ export function DefenseModal({
   const from = countryById(state, attack.fromCountryId);
   const to = countryById(state, attack.toCountryId);
   const blockCards = you.effectCards.filter((card) => card.kind === 'block-attack');
+  const playableSpecials = you.effectCards.filter(
+    (card) =>
+      EFFECT_CARDS[card.kind].timing === 'anytime' && card.kind !== 'instant-conquer',
+  );
 
   return (
     <Modal
@@ -39,7 +46,7 @@ export function DefenseModal({
       wide
       footer={
         <button type="button" className="ghost-button" onClick={onDefer}>
-          {t('playSpecialFirst')}
+          {t('deferDefense')}
         </button>
       }
     >
@@ -106,6 +113,26 @@ export function DefenseModal({
           )}
         </div>
       </div>
+
+      {playableSpecials.length > 0 && (
+        <div className="block-section defense-specials">
+          <h3>{t('defenseSpecials')}</h3>
+          <div className="block-buttons">
+            {playableSpecials.map((card) => (
+              <button
+                key={card.id}
+                type="button"
+                className="small-button"
+                disabled={busy}
+                title={EFFECT_CARDS[card.kind].description[lang]}
+                onClick={() => onPlaySpecial(card)}
+              >
+                ▶ {EFFECT_CARDS[card.kind].name[lang]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {blockCards.length > 0 && (
         <div className="block-section">
@@ -354,14 +381,21 @@ export function EffectResultModal({
 
 export function GameOverModal({
   state,
+  busy,
+  onRematch,
   onLeave,
 }: {
   state: ClientGameState;
+  busy: boolean;
+  onRematch: () => void;
   onLeave: () => void;
 }) {
   const { t, lang } = useI18n();
   const winner = playerById(state, state.winnerId);
   const objectives = state.revealedObjectives ?? {};
+  const isHost = state.you?.isHost ?? false;
+  const connectedPlayers = state.players.filter((player) => player.connected).length;
+  const enoughPlayers = connectedPlayers >= 2;
 
   return (
     <Modal title={t('gameOver')} dismissable={false} wide>
@@ -389,9 +423,23 @@ export function GameOverModal({
         ))}
       </ul>
 
-      <button className="primary-button wide-button" onClick={onLeave}>
-        {t('backToLobby')}
-      </button>
+      <div className="modal-actions-row">
+        {isHost ? (
+          <button
+            className="primary-button"
+            disabled={busy || !enoughPlayers}
+            onClick={onRematch}
+          >
+            {t('rematch')}
+          </button>
+        ) : (
+          <span className="form-hint">{t('rematchWaitingHost')}</span>
+        )}
+        <button className="ghost-button" onClick={onLeave} disabled={busy}>
+          {t('backToLobby')}
+        </button>
+      </div>
+      {isHost && !enoughPlayers && <p className="form-hint">{t('needPlayers')}</p>}
     </Modal>
   );
 }

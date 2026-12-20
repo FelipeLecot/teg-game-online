@@ -20,4 +20,11 @@ export default tseslint.config([
       globals: globals.browser,
     },
   },
+  {
+    // Context modules intentionally export both a provider component and its hook/helpers.
+    files: ['src/lib/game.tsx', 'src/lib/i18n.tsx'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
 ])

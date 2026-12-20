@@ -1,5 +1,6 @@
 import React from 'react';
 import { COLOR_NAMES, type GameConfig } from '@teg/shared';
+import GameSettings from '../components/GameSettings.tsx';
 import LanguageToggle from '../components/LanguageToggle.tsx';
 import { useGame } from '../lib/game.tsx';
 import { colorHex } from '../lib/gameUtils.ts';
@@ -10,11 +11,6 @@ export default function Lobby() {
   const { state, connected, startGame, updateConfig, leaveGame } = useGame();
   const [copied, setCopied] = React.useState(false);
   const [starting, setStarting] = React.useState(false);
-  const [seed, setSeed] = React.useState(state?.config.randomSeed ?? '');
-
-  React.useEffect(() => {
-    setSeed(state?.config.randomSeed ?? '');
-  }, [state?.config.randomSeed]);
 
   if (!state) return null;
   const you = state.you;
@@ -32,8 +28,8 @@ export default function Lobby() {
     }
   };
 
-  const update = <K extends keyof GameConfig>(key: K, value: GameConfig[K]) => {
-    void updateConfig({ [key]: value } as Partial<GameConfig>);
+  const update = (patch: Partial<GameConfig>) => {
+    void updateConfig(patch);
   };
 
   const handleStart = async () => {
@@ -122,109 +118,7 @@ export default function Lobby() {
               <h2>{t('settings')}</h2>
               {!isHost && <span className="badge">{t('hostOnly')}</span>}
             </header>
-            <div className="settings-grid">
-              <label className="field">
-                <span>{t('mapMode')}</span>
-                <select
-                  value={state.config.mapMode}
-                  disabled={!isHost}
-                  onChange={(event) => update('mapMode', event.target.value as GameConfig['mapMode'])}
-                >
-                  <option value="standard">{t('standardMap')}</option>
-                  <option value="random">{t('randomMap')}</option>
-                </select>
-              </label>
-
-              <label className="field">
-                <span>{t('maxPlayers')}</span>
-                <select
-                  value={state.config.maxPlayers}
-                  disabled={!isHost}
-                  onChange={(event) => update('maxPlayers', Number(event.target.value))}
-                >
-                  {[2, 3, 4, 5, 6]
-                    .filter((value) => value >= state.players.length)
-                    .map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                </select>
-              </label>
-
-              <label className="field">
-                <span>{t('startingDice')}</span>
-                <select
-                  value={state.config.startingDiceCards}
-                  disabled={!isHost}
-                  onChange={(event) => update('startingDiceCards', Number(event.target.value))}
-                >
-                  {[3, 4, 5, 6, 7, 8].map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="field">
-                <span>{t('startingEffects')}</span>
-                <select
-                  value={state.config.startingEffectCards}
-                  disabled={!isHost}
-                  onChange={(event) => update('startingEffectCards', Number(event.target.value))}
-                >
-                  {[0, 1, 2, 3].map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {state.config.mapMode === 'random' && (
-                <label className="field field-span">
-                  <span>{t('randomSeed')}</span>
-                  <input
-                    value={seed}
-                    disabled={!isHost}
-                    placeholder="my-seed"
-                    onChange={(event) => setSeed(event.target.value)}
-                    onBlur={() => update('randomSeed', seed.trim())}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        update('randomSeed', seed.trim());
-                      }
-                    }}
-                  />
-                </label>
-              )}
-            </div>
-
-            <div className="toggle-list">
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={state.config.eliminationObjective}
-                  disabled={!isHost}
-                  onChange={(event) => update('eliminationObjective', event.target.checked)}
-                />
-                <span>
-                  <strong>{t('eliminationObjectives')}</strong>
-                </span>
-              </label>
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={state.config.pregamePhase}
-                  disabled={!isHost}
-                  onChange={(event) => update('pregamePhase', event.target.checked)}
-                />
-                <span>
-                  <strong>{t('pregamePhase')}</strong>
-                </span>
-              </label>
-            </div>
+            <GameSettings config={state.config} disabled={!isHost} minPlayers={state.players.length} onChange={update} />
           </section>
         </div>
 

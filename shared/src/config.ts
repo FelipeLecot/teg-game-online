@@ -38,12 +38,29 @@ const clampInt = (value: unknown, min: number, max: number, fallback: number): n
   return Math.min(max, Math.max(min, Math.floor(parsed)));
 };
 
+// Starting hands must be dealable evenly to every seat at the table. Capping
+// the per-player values by the configured table size prevents a host from
+// quietly granting early seats extra cards from an exhausted deck.
+const DICE_DECK_SIZE = 56;
+const EFFECT_DECK_SIZE = 18;
+
 export function normalizeConfig(partial: Partial<GameConfig> | undefined): GameConfig {
   const input = partial ?? {};
+  const maxPlayers = clampInt(input.maxPlayers, MIN_PLAYERS, 6, DEFAULT_CONFIG.maxPlayers);
   return {
-    maxPlayers: clampInt(input.maxPlayers, MIN_PLAYERS, 6, DEFAULT_CONFIG.maxPlayers),
-    startingDiceCards: clampInt(input.startingDiceCards, 0, 56, DEFAULT_CONFIG.startingDiceCards),
-    startingEffectCards: clampInt(input.startingEffectCards, 0, 10, DEFAULT_CONFIG.startingEffectCards),
+    maxPlayers,
+    startingDiceCards: clampInt(
+      input.startingDiceCards,
+      0,
+      Math.floor(DICE_DECK_SIZE / maxPlayers),
+      DEFAULT_CONFIG.startingDiceCards,
+    ),
+    startingEffectCards: clampInt(
+      input.startingEffectCards,
+      0,
+      Math.floor(EFFECT_DECK_SIZE / maxPlayers),
+      DEFAULT_CONFIG.startingEffectCards,
+    ),
     handLimit: clampInt(input.handLimit, 5, 30, DEFAULT_CONFIG.handLimit),
     eliminationObjective:
       typeof input.eliminationObjective === 'boolean'

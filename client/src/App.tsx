@@ -1,5 +1,6 @@
 import { GameProvider, useGame } from './lib/game.tsx';
 import { I18nProvider, useI18n } from './lib/i18n.tsx';
+import { localizeError } from './lib/errors.ts';
 import { Toast } from './components/Toast.tsx';
 import Landing from './pages/Landing.tsx';
 import Lobby from './pages/Lobby.tsx';
@@ -21,6 +22,7 @@ function Splash() {
 }
 
 function Screens() {
+  const { t } = useI18n();
   const { state, booting, error, clearError } = useGame();
 
   let screen = <Landing />;
@@ -31,7 +33,10 @@ function Screens() {
   return (
     <>
       {screen}
-      <Toast message={error} onDismiss={clearError} />
+      <Toast
+        message={error ? localizeError(t, error) : null}
+        onDismiss={clearError}
+      />
     </>
   );
 }
