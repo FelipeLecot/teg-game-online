@@ -104,6 +104,8 @@ PORT=3001
 # CLIENT_ORIGIN=https://teg.example.com
 ```
 
+Each push to `main` that changes the app runs the tests and publishes an ARM64 image tagged `main-<commit>` (`.github/workflows/publish-image.yml`). Games are kept in memory, so a new version ends the games in progress.
+
 ## Game data
 
 - **Countries**: 50, grouped as North America (10, +5), South America (6, +3), Europe (9, +5), Africa (6, +3), Asia (15, +7) and Oceania (4, +2).
