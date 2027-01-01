@@ -225,7 +225,7 @@ export default function Game() {
           </span>
           <span className="meta-pill">
             <span className="dot" style={{ background: colorHex(currentPlayer?.color) }} />
-            {currentPlayer?.name ?? '—'}
+            {currentPlayer?.name ?? '-'}
           </span>
           <span className={`meta-pill phase-${state.phase}`}>{t(phaseLabelKey(state))}</span>
         </div>
@@ -288,7 +288,7 @@ export default function Game() {
             <div className="target-banner">
               <span>
                 {t('waitingForDefense', {
-                  name: playerById(state, pendingAttack?.defenderId)?.name ?? '—',
+                  name: playerById(state, pendingAttack?.defenderId)?.name ?? '-',
                 })}
               </span>
             </div>
@@ -309,8 +309,8 @@ export default function Game() {
                 {t('discardWaiting', {
                   names:
                     state.pendingDiscard?.playerIds
-                      .map((id) => playerById(state, id)?.name ?? '—')
-                      .join(', ') ?? '—',
+                      .map((id) => playerById(state, id)?.name ?? '-')
+                      .join(', ') ?? '-',
                 })}
               </span>
             </div>
@@ -320,7 +320,7 @@ export default function Game() {
             <div className="target-banner">
               <span>
                 {t('pregameWaiting', {
-                  name: playerById(state, state.pregamePlayerIds?.[0])?.name ?? '—',
+                  name: playerById(state, state.pregamePlayerIds?.[0])?.name ?? '-',
                 })}
               </span>
             </div>

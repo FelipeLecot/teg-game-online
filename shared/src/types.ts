@@ -85,7 +85,8 @@ export interface GameConfig {
   mapMode: MapMode;
   randomSeed?: string;
   effectCardsForConquest: number;
-  effectCardsPerContinent: number;
+  /** One special card per N countries in a controlled continent; 0 disables continent specials. */
+  continentSpecialEvery: number;
 }
 
 export interface PlayerState {
@@ -113,6 +114,15 @@ export interface PendingAttack {
   attackCard: DiceCard;
   defenseCard?: DiceCard;
   defenseSource?: 'own' | 'random' | 'block';
+  status: AttackStatus;
+}
+
+/** Battle prompt shown before the defender commits; the attack card stays hidden. */
+export interface PublicPendingAttack {
+  attackerId: string;
+  defenderId: string;
+  fromCountryId: string;
+  toCountryId: string;
   status: AttackStatus;
 }
 
@@ -191,7 +201,7 @@ export interface ClientGameState {
   turnOrder: string[];
   currentPlayerId?: string;
   pregamePlayerIds?: string[];
-  pendingAttack?: PendingAttack;
+  pendingAttack?: PublicPendingAttack;
   pendingDiscard?: {
     playerIds: string[];
     excessByPlayer: Record<string, number>;

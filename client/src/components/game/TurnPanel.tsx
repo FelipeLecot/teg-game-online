@@ -42,7 +42,7 @@ export function TurnPanel({
       <p className="hint">
         {state.pendingAttack?.defenderId === youId
           ? t('defenseTitle')
-          : t('waitingForDefense', { name: defender?.name ?? '—' })}
+          : t('waitingForDefense', { name: defender?.name ?? '-' })}
       </p>
     );
   } else if (state.phase === 'discard') {
@@ -50,7 +50,7 @@ export function TurnPanel({
       .map((id) => playerName(state, id))
       .join(', ');
     title = t('waitingForDiscard');
-    body = <p className="hint">{t('discardWaiting', { names: names ?? '—' })}</p>;
+    body = <p className="hint">{t('discardWaiting', { names: names ?? '-' })}</p>;
   } else if (state.phase === 'pregame') {
     const current = state.pregamePlayerIds?.[0];
     title = t('pregameTitle');
@@ -113,9 +113,9 @@ export function AttackPanel({
         <h2>{t('attack')}</h2>
       </header>
       <div className="attack-selection">
-        <span className={originName ? 'filled' : ''}>{t('selectedOrigin', { name: originName ?? '—' })}</span>
-        <span className={targetName ? 'filled' : ''}>{t('selectedTarget', { name: targetName ?? '—' })}</span>
-        <span className={card ? 'filled' : ''}>{t('chooseCard')}: {card?.join('') ?? '—'}</span>
+        <span className={originName ? 'filled' : ''}>{t('selectedOrigin', { name: originName ?? '-' })}</span>
+        <span className={targetName ? 'filled' : ''}>{t('selectedTarget', { name: targetName ?? '-' })}</span>
+        <span className={card ? 'filled' : ''}>{t('chooseCard')}: {card?.join('') ?? '-'}</span>
       </div>
       <div className="attack-actions">
         <button
@@ -157,14 +157,14 @@ export function LastBattle({ state }: { state: ClientGameState }) {
       <div className="battle-teams">
         <div>
           <small>{t('attacker')}</small>
-          <strong>{attacker?.name ?? '—'}</strong>
+          <strong>{attacker?.name ?? '-'}</strong>
           <span className="battle-country">
             {from?.name[lang]} → {to?.name[lang]}
           </span>
         </div>
         <div>
           <small>{t('defender')}</small>
-          <strong>{defender?.name ?? '—'}</strong>
+          <strong>{defender?.name ?? '-'}</strong>
           <span className="battle-country">{to?.name[lang]}</span>
         </div>
       </div>
@@ -174,12 +174,12 @@ export function LastBattle({ state }: { state: ClientGameState }) {
         {battle.defenseCard ? (
           <DiceCard values={battle.defenseCard} compact />
         ) : (
-          <span className="battle-blocked">{battle.blocked ? '🛡️' : '—'}</span>
+          <span className="battle-blocked">{battle.blocked ? '🛡️' : '-'}</span>
         )}
       </div>
       {!battle.blocked && (
         <p className="battle-score">
-          {battle.attackerWinsSlots} – {battle.defenderWinsSlots}
+          {battle.attackerWinsSlots} - {battle.defenderWinsSlots}
         </p>
       )}
     </section>

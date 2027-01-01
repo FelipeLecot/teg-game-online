@@ -108,7 +108,7 @@ const officialOccupationCandidates = (map: MapDef, playerCount: number): Candida
     map.continents.find((continent) => continent.id === continentId)?.countries.length ?? 0;
 
   const full = (continentId: string): number => size(continentId);
-  const targetTotal = Math.floor(map.countries.length / Math.max(1, playerCount)) + 3;
+  const targetTotal = totalCountriesTarget(map, playerCount);
 
   const templates: ObjectiveCondition[][] = [
     [
@@ -200,11 +200,10 @@ const randomOccupationCandidates = (
   rng: Rng,
 ): Candidate[] => {
   const shuffledContinents = shuffleWithRng(map.continents, rng);
-  const perPlayer = Math.floor(map.countries.length / Math.max(1, playerCount));
   // Just like the official objectives, a random objective must require more
   // countries than any player can be dealt at setup, otherwise the game can
   // start with a player already meeting their secret objective.
-  const targetTotal = perPlayer + 3;
+  const targetTotal = totalCountriesTarget(map, playerCount);
   const candidates: Candidate[] = [];
 
   for (let index = 0; index < count; index += 1) {
@@ -276,8 +275,18 @@ const toObjective = (
   conditions: candidate.conditions,
 });
 
+/** Shared total-country target: 25% above an even share, scaling with player count. */
+export function totalCountriesTarget(
+  map: Pick<MapDef, 'countries'>,
+  playerCount: number,
+): number {
+  const players = Math.max(1, playerCount);
+  const share = map.countries.length / players;
+  return Math.min(map.countries.length - 1, Math.max(1, Math.ceil(share * 1.25)));
+}
+
 export function buildCommonObjective(map: MapDef, players: ObjectivePlayer[]): Objective {
-  const count = Math.max(10, Math.round(map.countries.length * 0.6));
+  const count = totalCountriesTarget(map, players.length);
   return toObjective(
     { id: 'common', kind: 'common', conditions: [{ type: 'any', count }] },
     map,

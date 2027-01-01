@@ -9,7 +9,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   pregamePhase: false,
   mapMode: 'standard',
   effectCardsForConquest: 1,
-  effectCardsPerContinent: 1,
+  continentSpecialEvery: 5,
 };
 
 export const PLAYER_COLORS: PlayerColor[] = [
@@ -79,11 +79,11 @@ export function normalizeConfig(partial: Partial<GameConfig> | undefined): GameC
       3,
       DEFAULT_CONFIG.effectCardsForConquest,
     ),
-    effectCardsPerContinent: clampInt(
-      input.effectCardsPerContinent,
+    continentSpecialEvery: clampInt(
+      input.continentSpecialEvery,
       0,
-      3,
-      DEFAULT_CONFIG.effectCardsPerContinent,
+      20,
+      DEFAULT_CONFIG.continentSpecialEvery,
     ),
   };
 }

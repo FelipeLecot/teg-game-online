@@ -116,6 +116,30 @@ describe('combat', () => {
     expect(engine.usedDice).toHaveLength(2);
   });
 
+  it('hides the attack card until the defender commits', () => {
+    const engine = startEngine(2);
+    const attacker = engine.getPlayer(engine.currentPlayerId!)!;
+    const defender = engine.players.find((player) => player.id !== attacker.id)!;
+    const { fromCountryId, toCountryId } = findBorder(engine, attacker.id);
+
+    attacker.diceCards = [[6, 6, 6]];
+    defender.diceCards = [[1, 1, 1]];
+    engine.attack(attacker.id, fromCountryId, toCountryId, [6, 6, 6]);
+
+    const defenderState = engine.getStateFor(defender.id);
+    expect(defenderState.pendingAttack).toEqual({
+      attackerId: attacker.id,
+      defenderId: defender.id,
+      fromCountryId,
+      toCountryId,
+      status: 'awaiting-defense',
+    });
+    expect(JSON.stringify(defenderState)).not.toContain('attackCard');
+
+    engine.defend(defender.id, { type: 'own', card: [1, 1, 1] });
+    expect(engine.getStateFor(defender.id).lastAttack?.attackCard).toEqual([6, 6, 6]);
+  });
+
   it('lets the defender win ties and keep the country', () => {
     const engine = startEngine(2);
     const attacker = engine.getPlayer(engine.currentPlayerId!)!;
@@ -318,6 +342,39 @@ describe('turn order and rounds', () => {
     expect(second.diceCards).toHaveLength(5);
     expect(engine.phase).toBe('turn');
     expect(engine.round).toBe(2);
+  });
+
+  it('scales continent special cards by continent size', () => {
+    const engine = startEngine(2, {
+      handLimit: 30,
+      startingDiceCards: 0,
+      startingEffectCards: 0,
+      effectCardsForConquest: 0,
+      continentSpecialEvery: 5,
+      eliminationObjective: false,
+    });
+    const first = engine.getPlayer(engine.currentPlayerId!)!;
+    const second = engine.players.find((player) => player.id !== first.id)!;
+    const assign = (engine as unknown as {
+      assignOwner: (country: string, playerId: string) => void;
+    }).assignOwner.bind(engine);
+
+    for (const continent of engine.map.continents) {
+      continent.countries.forEach((countryId, index) => {
+        assign(
+          countryId,
+          continent.id === 'asia' ? first.id : index % 2 === 0 ? first.id : second.id,
+        );
+      });
+    }
+
+    engine.endTurn(first.id);
+    engine.endTurn(second.id);
+
+    expect(engine.phase).toBe('turn');
+    expect(engine.round).toBe(2);
+    expect(first.effectCards).toHaveLength(3);
+    expect(second.effectCards).toHaveLength(0);
   });
 });
 

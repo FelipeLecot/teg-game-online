@@ -47,7 +47,6 @@ export function DiceHand({
           ))}
         </div>
       )}
-      <p className="hand-hint">{t('attackHelp')}</p>
     </section>
   );
 }

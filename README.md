@@ -6,13 +6,13 @@ The game is played in the browser over Socket.IO. The server is authoritative: i
 
 ## Features
 
-- **2–6 players** in a private room with a five-letter code.
+- **2-6 players** in a private room with a five-letter code.
 - **Standard TEG map**: the canonical 50 countries across six continents, with the original borders and continent bonuses.
 - **Random map mode**: a seeded generator builds a connected 50-country map across six continents, with balanced continent sizes and at least two borders per country.
 - **Secret objectives**: occupation objectives scaled to the number of players, plus optional elimination objectives. Objectives are only shown to their owner and revealed at the end.
 - **Dice cards**: the 56 unique descending triples (`666` … `111`). Attackers play a card, defenders either play one of their own or draw a random card from the central deck. Higher value wins each slot; ties go to the defender; the majority wins the battle. Both cards are discarded and recycle into the deck.
 - **Special cards**: Spy, Steal Card, Extra Dice, Instant Conquest, Block Attack and Conditional Conquest. Most can be played at any time; Block Attack is a battle reaction; Conditional Conquest takes the last country of a continent when you already own every other country there. The set is data-driven and easy to extend.
-- **Round economy**: at the end of a round each player draws one die per two countries, a special card if they conquered at least one country (configurable), and one per controlled continent. Hands are limited to 15 cards; players choose what to discard.
+- **Round economy**: at the end of a round each player draws one die per two countries, a special card if they conquered at least one country (configurable), and special cards from controlled continents based on continent size (configurable as one per N countries, default 5). Hands are limited to 15 cards; players choose what to discard.
 - **Elimination**: losing your last country eliminates you. Elimination objectives are optional, and a target eliminated by someone else converts the objective into the common “control N countries” objective.
 - **Pre-game phase** (optional): starting special cards can be played in reverse turn order before the first round.
 - **Reconnection**: a private token stored in the browser resumes your seat after a refresh.
@@ -34,14 +34,14 @@ server/   Authoritative game engine, room manager and Socket.IO server
 client/   React + Vite client
 ```
 
-- `shared/src/map.ts` — standard 50-country map.
-- `shared/src/objectives.ts` — official occupation cards, scaling and descriptions.
-- `shared/src/effectCards.ts` — special card catalogue.
-- `server/src/engine/GameEngine.ts` — state machine, combat, rewards, eliminations and victory.
-- `server/src/engine/mapGenerator.ts` — seeded random map generator.
-- `server/src/rooms.ts` — rooms, reconnect tokens, per-player state and timers.
-- `client/src/pages/Landing.tsx` / `Lobby.tsx` — create/join and host settings.
-- `client/src/pages/Game.tsx` — board, hands, attacks and modals.
+- `shared/src/map.ts`: standard 50-country map.
+- `shared/src/objectives.ts`: official occupation cards, scaling and descriptions.
+- `shared/src/effectCards.ts`: special card catalogue.
+- `server/src/engine/GameEngine.ts`: state machine, combat, rewards, eliminations and victory.
+- `server/src/engine/mapGenerator.ts`: seeded random map generator.
+- `server/src/rooms.ts`: rooms, reconnect tokens, per-player state and timers.
+- `client/src/pages/Landing.tsx` / `Lobby.tsx`: create/join and host settings.
+- `client/src/pages/Game.tsx`: board, hands, attacks and modals.
 
 ## Requirements
 
@@ -107,8 +107,8 @@ PORT=3001
 ## Game data
 
 - **Countries**: 50, grouped as North America (10, +5), South America (6, +3), Europe (9, +5), Africa (6, +3), Asia (15, +7) and Oceania (4, +2).
-- **Dice deck**: all 56 non-increasing triples of 1–6.
-- **Objective scaling**: the target total is `floor(50 / players) + 3`, so a two-player objective requires at least 28 countries and a six-player objective at least 11.
+- **Dice deck**: all 56 non-increasing triples of 1-6.
+- **Objective scaling**: the total-country target is `ceil((countries / players) * 1.25)`: a two-player objective requires at least 32 countries, a three-player objective 21, and a six-player objective 11.
 - **Special deck**: three copies of each of the six cards (18 cards), reshuffled from the used pile when empty.
 - **Hand limit**: 15 cards, dice and specials combined.
 
@@ -132,7 +132,7 @@ The full playable loop is implemented: lobby, map, secret objectives, battles, s
 
 Known limitations / possible next work:
 
-- The board is rendered as continent columns rather than a geographic SVG map.
+- The standard map uses simplified world-map outlines with bridge links for game borders; custom and random maps use a schematic fallback layout.
 - The special card list is a starter set of six; adding a card means adding a definition in `shared/src/effectCards.ts` and a resolution branch in `shared`/`engine`.
 - Games live in server memory; restarting the server drops them. There are no accounts or database.
 - Server error messages are English strings; the client maps known messages to its bilingual dictionary in `client/src/lib/errors.ts`, so new server errors need a matching entry there and in `client/src/lib/i18n.tsx`.

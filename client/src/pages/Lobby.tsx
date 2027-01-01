@@ -59,17 +59,14 @@ export default function Lobby() {
 
       <section className="lobby-main">
         <div className="lobby-code-card">
-          <div>
-            <p className="eyebrow">{t('waitingRoom')}</p>
-            <h1>{t('gameCode')}</h1>
-          </div>
+          <p className="eyebrow">{t('gameCode')}</p>
           <div className="code-display">
             <span>{state.code}</span>
             <button className="ghost-button" onClick={() => void copyCode()}>
               {copied ? t('copied') : t('copy')}
             </button>
           </div>
-          <p className="form-hint">{t('joinHint')}</p>
+          <p className="form-hint">{t('shareHint')}</p>
         </div>
 
         <div className="lobby-grid">
@@ -116,14 +113,12 @@ export default function Lobby() {
           <section className="panel">
             <header className="panel-header">
               <h2>{t('settings')}</h2>
-              {!isHost && <span className="badge">{t('hostOnly')}</span>}
             </header>
             <GameSettings config={state.config} disabled={!isHost} minPlayers={state.players.length} onChange={update} />
           </section>
         </div>
 
         <div className="lobby-actions">
-          {!isHost && <p className="form-hint">{t('hostOnly')}</p>}
           {isHost && connectedPlayers < 2 && (
             <p className="form-hint">{t('needPlayers')}</p>
           )}

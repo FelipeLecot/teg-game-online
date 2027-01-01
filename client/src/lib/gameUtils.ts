@@ -24,7 +24,7 @@ export const playerById = (state: ClientGameState, id: string | undefined): Publ
   state.players.find((player) => player.id === id);
 
 export const playerName = (state: ClientGameState, id: string | undefined): string =>
-  playerById(state, id)?.name ?? '—';
+  playerById(state, id)?.name ?? '-';
 
 export const countryById = (state: ClientGameState, id: string): CountryDef | undefined =>
   state.countries.find((country) => country.id === id);

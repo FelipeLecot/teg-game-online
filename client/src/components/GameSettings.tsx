@@ -6,6 +6,7 @@ const MAX_PLAYERS = [2, 3, 4, 5, 6];
 const STARTING_DICE = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 const STARTING_EFFECTS = [0, 1, 2, 3];
 const REWARD_COUNT = [0, 1, 2, 3];
+const CONTINENT_SPECIAL_OPTIONS = [0, 3, 4, 5, 6, 8, 10];
 
 export default function GameSettings({
   config,
@@ -47,6 +48,39 @@ export default function GameSettings({
     setHandLimitDraft(String(next));
     if (next !== handLimit) onChange({ handLimit: next });
   };
+
+  if (disabled) {
+    const yesNo = (value: boolean) => t(value ? 'yes' : 'no');
+    const continentEvery = config.continentSpecialEvery ?? DEFAULT_CONFIG.continentSpecialEvery;
+    const rows: Array<[string, string]> = [
+      [t('mapMode'), mapMode === 'random' ? t('randomMap') : t('standardMap')],
+      ...(mapMode === 'random' && seedValue
+        ? ([[t('randomSeed'), seedValue]] as Array<[string, string]>)
+        : []),
+      [t('maxPlayers'), String(config.maxPlayers ?? DEFAULT_CONFIG.maxPlayers)],
+      [t('startingDice'), String(config.startingDiceCards ?? DEFAULT_CONFIG.startingDiceCards)],
+      [t('startingEffects'), String(config.startingEffectCards ?? DEFAULT_CONFIG.startingEffectCards)],
+      [t('handLimitSetting'), String(handLimit)],
+      [t('rewardConquest'), String(config.effectCardsForConquest ?? DEFAULT_CONFIG.effectCardsForConquest)],
+      [
+        t('rewardContinent'),
+        continentEvery === 0 ? t('off') : t('continentEvery', { count: continentEvery }),
+      ],
+      [t('eliminationObjectives'), yesNo(config.eliminationObjective ?? DEFAULT_CONFIG.eliminationObjective)],
+      [t('pregamePhase'), yesNo(config.pregamePhase ?? DEFAULT_CONFIG.pregamePhase)],
+    ];
+
+    return (
+      <dl className="settings-readonly">
+        {rows.map(([label, value]) => (
+          <div key={label} className="settings-readonly-row">
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
 
   return (
     <div className="settings-form">
@@ -183,13 +217,12 @@ export default function GameSettings({
         <label className="field">
           <span>{t('rewardContinent')}</span>
           <select
-            value={config.effectCardsPerContinent ?? DEFAULT_CONFIG.effectCardsPerContinent}
-            disabled={disabled}
-            onChange={(event) => onChange({ effectCardsPerContinent: Number(event.target.value) })}
+            value={config.continentSpecialEvery ?? DEFAULT_CONFIG.continentSpecialEvery}
+            onChange={(event) => onChange({ continentSpecialEvery: Number(event.target.value) })}
           >
-            {REWARD_COUNT.map((value) => (
+            {CONTINENT_SPECIAL_OPTIONS.map((value) => (
               <option key={value} value={value}>
-                {value}
+                {value === 0 ? t('off') : t('continentEvery', { count: value })}
               </option>
             ))}
           </select>

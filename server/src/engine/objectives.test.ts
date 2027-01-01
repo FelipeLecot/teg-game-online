@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_CONFIG,
   STANDARD_MAP,
+  buildCommonObjective,
   buildObjectives,
+  totalCountriesTarget,
   type PlayerColor,
 } from '@teg/shared';
 import { createRng } from './random.ts';
@@ -85,5 +87,24 @@ describe('objective generation', () => {
       createRng('no-destroy'),
     );
     expect(objectives.every((objective) => objective.kind === 'occupy')).toBe(true);
+  });
+
+  it('scales the total-country target with player count', () => {
+    expect([2, 3, 4, 5, 6].map((count) => totalCountriesTarget(STANDARD_MAP, count))).toEqual([
+      32, 21, 16, 13, 11,
+    ]);
+    const common = buildCommonObjective(STANDARD_MAP, makePlayers(2));
+    expect(common.conditions).toEqual([{ type: 'any', count: 32 }]);
+
+    const twoPlayerObjectives = buildObjectives(
+      STANDARD_MAP,
+      makePlayers(2),
+      { ...DEFAULT_CONFIG, eliminationObjective: false },
+      createRng('total-target'),
+    );
+    for (const objective of twoPlayerObjectives) {
+      const totalCondition = objective.conditions.find((condition) => condition.type === 'any');
+      expect(totalCondition).toEqual({ type: 'any', count: 32 });
+    }
   });
 });

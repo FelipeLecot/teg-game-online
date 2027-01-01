@@ -69,5 +69,5 @@ export const localizeError = (t: Translate, message: string): string => {
   if (key) return t(key);
   const discardMatch = DISCARD_REMAINING.exec(message);
   if (discardMatch) return t('errStillNeedDiscard', { count: discardMatch[1] });
-  return message;
+  return t('errGeneric');
 };

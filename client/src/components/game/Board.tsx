@@ -8,6 +8,8 @@ import {
   playerById,
   validAttackTargets,
 } from '../../lib/gameUtils.ts';
+import { STANDARD_MAP_GEOMETRY_BY_ID } from '../../lib/standardMapGeometry.ts';
+import StandardMap from './StandardMap.tsx';
 
 type Props = {
   state: ClientGameState;
@@ -45,6 +47,10 @@ export default function Board({
     ? playerById(state, state.owners[previewCountry.id])
     : undefined;
   const neighborIds = new Set(previewCountry?.neighbors ?? []);
+  const useDrawnMap =
+    state.mapMode === 'standard' &&
+    state.countries.length > 0 &&
+    state.countries.every((country) => STANDARD_MAP_GEOMETRY_BY_ID.has(country.id));
 
   return (
     <div className="board-shell">
@@ -59,13 +65,31 @@ export default function Board({
             })
           : t('bordersHint')}
       </div>
-      <div className="board">
-        {state.continents.map((continent) => {
+      {useDrawnMap ? (
+        <StandardMap
+          state={state}
+          youId={youId}
+          previewId={previewId}
+          selectedOrigin={selectedOrigin}
+          selectedTarget={selectedTarget}
+          targets={targets}
+          effectTargets={effectTargets}
+          neighborIds={neighborIds}
+          onCountryClick={onCountryClick}
+          onPreviewStart={setPreviewId}
+          onPreviewEnd={(countryId) =>
+            setPreviewId((current) => (current === countryId ? undefined : current))
+          }
+          disabled={disabled}
+        />
+      ) : (
+        <div className="board">
+        {state.continents.map((continent, index) => {
           const controller = state.players.find(
             (player) => !player.eliminated && controlsContinent(state, player.id, continent.id),
           );
           return (
-            <section className="continent" key={continent.id}>
+            <section className={`continent continent-slot-${index}`} key={continent.id}>
               <header className="continent-header">
                 <div>
                   <h2>{continent.name[lang]}</h2>
@@ -134,8 +158,8 @@ export default function Board({
                       }
                       aria-disabled={disabled || undefined}
                       aria-pressed={isOrigin || isTarget}
-                      aria-label={`${country.name[lang]} — ${owner?.name ?? t('unclaimed')}`}
-                      title={`${country.name[lang]} — ${owner?.name ?? t('unclaimed')}`}
+                      aria-label={`${country.name[lang]}: ${owner?.name ?? t('unclaimed')}`}
+                      title={`${country.name[lang]}: ${owner?.name ?? t('unclaimed')}`}
                     >
                       {owner && (
                         <span className="country-owner-badge" aria-hidden="true">
@@ -151,7 +175,8 @@ export default function Board({
             </section>
           );
         })}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

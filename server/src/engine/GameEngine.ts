@@ -915,12 +915,14 @@ export class GameEngine {
 
     for (const player of this.getActivePlayers()) {
       const diceGain = Math.floor(player.countries.length / 2);
-      const continents = this.map.continents.filter((continent) =>
-        this.controlsContinent(player.id, continent.id),
-      ).length;
+      const continentEffects = this.map.continents
+        .filter((continent) => this.controlsContinent(player.id, continent.id))
+        .reduce(
+          (total, continent) => total + this.continentSpecialReward(continent.countries.length),
+          0,
+        );
       const effectGain =
-        (player.conqueredThisRound > 0 ? this.config.effectCardsForConquest : 0) +
-        continents * this.config.effectCardsPerContinent;
+        (player.conqueredThisRound > 0 ? this.config.effectCardsForConquest : 0) + continentEffects;
 
       const dice: DiceCard[] = [];
       for (let count = 0; count < diceGain; count += 1) {
@@ -1240,6 +1242,12 @@ export class GameEngine {
     return continent.countries.every((countryId) => this.ownerOf(countryId) === playerId);
   }
 
+  private continentSpecialReward(countryCount: number): number {
+    const every = this.config.continentSpecialEvery;
+    if (every <= 0) return 0;
+    return Math.max(1, Math.floor(countryCount / every));
+  }
+
   getStateFor(playerId: string | undefined): ClientGameState {
     const player = playerId ? this.getPlayer(playerId) : undefined;
 
@@ -1291,7 +1299,15 @@ export class GameEngine {
       turnOrder: [...this.turnOrder],
       currentPlayerId: this.currentPlayerId,
       pregamePlayerIds: this.phase === 'pregame' ? [...this.pregameQueue] : undefined,
-      pendingAttack: this.pendingAttack ? { ...this.pendingAttack } : undefined,
+      pendingAttack: this.pendingAttack
+        ? {
+            attackerId: this.pendingAttack.attackerId,
+            defenderId: this.pendingAttack.defenderId,
+            fromCountryId: this.pendingAttack.fromCountryId,
+            toCountryId: this.pendingAttack.toCountryId,
+            status: this.pendingAttack.status,
+          }
+        : undefined,
       pendingDiscard:
         this.pendingDiscard.size > 0
           ? { playerIds: [...this.pendingDiscard], excessByPlayer }

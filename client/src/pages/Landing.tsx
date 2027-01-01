@@ -40,9 +40,6 @@ export default function Landing() {
 
   return (
     <main className="landing">
-      <div className="landing-orb landing-orb-one" />
-      <div className="landing-orb landing-orb-two" />
-
       <header className="landing-topbar">
         <div className="brand">
           <span className="brand-mark">TEG</span>
@@ -57,7 +54,7 @@ export default function Landing() {
         <p className="landing-tagline">{t('tagline')}</p>
         <ul className="landing-facts">
           <li>50 {t('countries').toLowerCase()}</li>
-          <li>2–6 {t('players').toLowerCase()}</li>
+          <li>2-6 {t('players').toLowerCase()}</li>
           <li>56 {t('diceCards').toLowerCase()}</li>
         </ul>
       </section>
@@ -124,12 +121,6 @@ export default function Landing() {
           {!connected ? t('connecting') : busy ? t('loading') : tab === 'create' ? t('create') : t('join')}
         </button>
       </form>
-
-      <footer className="landing-footer">
-        <span>{t('appName')}</span>
-        <span>·</span>
-        <span>TEG</span>
-      </footer>
     </main>
   );
 }

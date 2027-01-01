@@ -38,7 +38,7 @@ export default function ObjectiveCard({
             label = t('connectedCountries');
           } else if (item.condition.type === 'destroy') {
             const target = playerById(state, item.condition.targetPlayerId);
-            label = t('destroyTarget', { name: target?.name ?? '—' });
+            label = t('destroyTarget', { name: target?.name ?? '-' });
           }
           const percent = item.target > 0 ? Math.min(100, (item.current / item.target) * 100) : 0;
           const current = Math.min(item.current, item.target);

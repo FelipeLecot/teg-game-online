@@ -60,7 +60,13 @@ export function DefenseModal({
         </div>
         <div className="battle-attack-card">
           <small>{t('attackCard')}</small>
-          <DiceCard values={attack.attackCard} compact />
+          <div
+            className="dice-card compact card-back"
+            role="img"
+            aria-label={t('hiddenAttackCard')}
+          >
+            <span className="card-back-mark">?</span>
+          </div>
         </div>
       </div>
 
@@ -332,7 +338,7 @@ export function EffectResultModal({
     const target = playerById(state, event.targetPlayerId);
     return (
       <Modal title={t('spyTitle')} onClose={onClose}>
-        <p className="hint">{t('spyHand', { name: target?.name ?? '—' })}</p>
+        <p className="hint">{t('spyHand', { name: target?.name ?? '-' })}</p>
         {event.diceCards && event.diceCards.length > 0 && (
           <div className="dice-hand">
             {event.diceCards.map((card, index) => (
@@ -364,10 +370,10 @@ export function EffectResultModal({
         ? stolen.card.join('')
         : stolen?.type === 'effect'
           ? EFFECT_CARDS[stolen.card.kind].name[lang]
-          : '—';
+          : '-';
     return (
       <Modal title={t('stealTitle')} onClose={onClose}>
-        <p className="hint">{t('stole', { card: label, name: target?.name ?? '—' })}</p>
+        <p className="hint">{t('stole', { card: label, name: target?.name ?? '-' })}</p>
         {stolen?.type === 'dice' && <DiceCard values={stolen.card} compact />}
         <button className="primary-button" onClick={onClose}>
           {t('close')}
@@ -401,7 +407,7 @@ export function GameOverModal({
     <Modal title={t('gameOver')} dismissable={false} wide>
       <div className="winner-block">
         <span className="winner-swatch" style={{ background: colorHex(winner?.color) }} />
-        <h3>{t('winner', { name: winner?.name ?? '—' })}</h3>
+        <h3>{t('winner', { name: winner?.name ?? '-' })}</h3>
         {state.winnerId && objectives[state.winnerId] && (
           <>
             <small>{t('winningObjective')}</small>
