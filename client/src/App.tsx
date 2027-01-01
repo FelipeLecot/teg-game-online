@@ -1,24 +1,52 @@
+import { GameProvider, useGame } from './lib/game.tsx';
+import { I18nProvider, useI18n } from './lib/i18n.tsx';
+import { localizeError } from './lib/errors.ts';
+import { Toast } from './components/Toast.tsx';
+import Landing from './pages/Landing.tsx';
+import Lobby from './pages/Lobby.tsx';
+import Game from './pages/Game.tsx';
+import './styles.css';
 
-import React from 'react'
-import './globals.css'
-import Menu from './pages/Menu'
-import Game from './pages/Game'
-
-function App() {
-  const [playerName, setPlayerName] = React.useState('')
-  const [gameKey, setGameKey] = React.useState('')
-  const [page, setPage] = React.useState('game')
-  const connectToGame = (playerName: string, gameKey: string)=>{
-    setPlayerName(playerName)
-    setGameKey(gameKey)
-    setPage('game')
-  }
-
-  const pages: {[key:string]: any} = {
-    'menu': <Menu connectToGame={connectToGame}/>,
-    'game': <Game gameKey={gameKey} playerName={playerName}/>
-  }
-  return pages[page]
+function Splash() {
+  const { t } = useI18n();
+  return (
+    <main className="splash">
+      <div className="brand large">
+        <span className="brand-mark">TEG</span>
+        <span className="brand-name">Online</span>
+      </div>
+      <div className="spinner" />
+      <p>{t('connecting')}</p>
+    </main>
+  );
 }
 
-export default App
+function Screens() {
+  const { t } = useI18n();
+  const { state, booting, error, clearError } = useGame();
+
+  let screen = <Landing />;
+  if (booting) screen = <Splash />;
+  else if (state?.phase === 'lobby') screen = <Lobby />;
+  else if (state) screen = <Game />;
+
+  return (
+    <>
+      {screen}
+      <Toast
+        message={error ? localizeError(t, error) : null}
+        onDismiss={clearError}
+      />
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <I18nProvider>
+      <GameProvider>
+        <Screens />
+      </GameProvider>
+    </I18nProvider>
+  );
+}
