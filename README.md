@@ -102,7 +102,13 @@ Copy `server/.env.example` to `server/.env` and adjust:
 PORT=3001
 # Optional: comma-separated allowed origins. Defaults to same-origin / reflected origin.
 # CLIENT_ORIGIN=https://teg.example.com
+# Optional: GA4 measurement ID. Without it, analytics is off.
+# GA_MEASUREMENT_ID=G-XXXXXXXXXX
 ```
+
+With `GA_MEASUREMENT_ID`, the game asks for permission and then sends the current
+screen (`/`, `/lobby` or `/game`) to Google Analytics. It does not send names or
+game codes. Players change their choice with **Cookies** on the first screen.
 
 Each push to `main` that changes the app runs the tests and publishes an ARM64 image tagged `main-<commit>` (`.github/workflows/publish-image.yml`). Games are kept in memory, so a new version ends the games in progress.
 

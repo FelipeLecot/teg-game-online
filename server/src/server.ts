@@ -39,6 +39,10 @@ app.get('/api/health', (_request, response) => {
   response.json({ ok: true, uptime: process.uptime() });
 });
 
+app.get('/api/config', (_request, response) => {
+  response.json({ analyticsId: process.env.GA_MEASUREMENT_ID?.trim() || null });
+});
+
 app.use(express.json());
 
 io.on('connection', (socket) => {

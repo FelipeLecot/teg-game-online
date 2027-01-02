@@ -2,8 +2,10 @@ import React from 'react';
 import { DEFAULT_CONFIG, type GameConfig } from '@teg/shared';
 import GameSettings from '../components/GameSettings.tsx';
 import LanguageToggle from '../components/LanguageToggle.tsx';
+import { openConsent } from '../lib/analytics.ts';
+import { analyticsId } from '../lib/appConfig.ts';
 import { useGame } from '../lib/game.tsx';
-import { useI18n } from '../lib/i18n.tsx';
+import { consentText, useI18n } from '../lib/i18n.tsx';
 import { loadName, saveName } from '../lib/session.ts';
 
 type Tab = 'create' | 'join';
@@ -16,6 +18,12 @@ export default function Landing() {
   const [code, setCode] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [config, setConfig] = React.useState<GameConfig>(() => ({ ...DEFAULT_CONFIG }));
+
+  const [hasAnalytics, setHasAnalytics] = React.useState(false);
+
+  React.useEffect(() => {
+    void analyticsId.then((id) => setHasAnalytics(id !== null));
+  }, []);
 
   const applyConfigPatch = (patch: Partial<GameConfig>) => {
     setConfig((current) => ({ ...current, ...patch }));
@@ -57,6 +65,11 @@ export default function Landing() {
           <li>2-6 {t('players').toLowerCase()}</li>
           <li>56 {t('diceCards').toLowerCase()}</li>
         </ul>
+        {hasAnalytics && (
+          <button type="button" className="link-button cookie-choice" onClick={() => openConsent(consentText(t))}>
+            Cookies
+          </button>
+        )}
       </section>
 
       <form className="landing-card" onSubmit={submit}>

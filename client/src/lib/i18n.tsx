@@ -5,6 +5,9 @@ type Dictionary = Record<string, { en: string; es: string }>;
 
 const DICTIONARY: Dictionary = {
   appName: { en: 'TEG Online', es: 'TEG Online' },
+  consentQuestion: { en: 'Allow analytics cookies?', es: '¿Permitir cookies de analítica?' },
+  consentAllow: { en: 'Allow', es: 'Permitir' },
+  consentDecline: { en: 'Decline', es: 'Rechazar' },
   tagline: {
     en: 'Conquer the map. Complete your objective.',
     es: 'Conquistá el mapa. Cumplí tu objetivo.',
@@ -305,3 +308,9 @@ export const useI18n = (): I18nContextValue => {
   if (!value) throw new Error('useI18n must be used inside I18nProvider');
   return value;
 };
+
+export const consentText = (t: I18nContextValue['t']) => ({
+  question: t('consentQuestion'),
+  allow: t('consentAllow'),
+  decline: t('consentDecline'),
+});

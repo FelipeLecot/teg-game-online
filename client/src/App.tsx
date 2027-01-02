@@ -1,5 +1,9 @@
+import React from 'react';
 import { GameProvider, useGame } from './lib/game.tsx';
 import { I18nProvider, useI18n } from './lib/i18n.tsx';
+import { startAnalytics, trackPage } from './lib/analytics.ts';
+import { analyticsId } from './lib/appConfig.ts';
+import { consentText } from './lib/i18n.tsx';
 import { localizeError } from './lib/errors.ts';
 import { Toast } from './components/Toast.tsx';
 import Landing from './pages/Landing.tsx';
@@ -26,9 +30,25 @@ function Screens() {
   const { state, booting, error, clearError } = useGame();
 
   let screen = <Landing />;
-  if (booting) screen = <Splash />;
-  else if (state?.phase === 'lobby') screen = <Lobby />;
-  else if (state) screen = <Game />;
+  let path: string | null = '/';
+  if (booting) {
+    screen = <Splash />;
+    path = null;
+  } else if (state?.phase === 'lobby') {
+    screen = <Lobby />;
+    path = '/lobby';
+  } else if (state) {
+    screen = <Game />;
+    path = '/game';
+  }
+
+  React.useEffect(() => {
+    if (path) trackPage(path);
+  }, [path]);
+
+  React.useEffect(() => {
+    void analyticsId.then((id) => startAnalytics(id, consentText(t)));
+  }, [t]);
 
   return (
     <>
